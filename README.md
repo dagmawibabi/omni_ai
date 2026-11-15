@@ -18,7 +18,7 @@
 Plus:
 
 - An **[agent builder](#agents)** (modelled on [eve](https://eve.dev)) with skills, memory, helper agents, approvals, limits and hooks.
-- Ready-made **[toolkits](#toolkits)** for agents *and* plain calls: **Exa** web search, **E2B** cloud sandboxes, an **[on-device sandbox](#on-device-sandbox)** (Python and JavaScript, free), a **[browser you can watch live](#browser)**, **Composio** apps (Gmail, Slack, GitHub, Calendar…), **Cloudflare** (a real browser, DNS, Workers, KV, R2), **[TypeSafe Jev](#jev)** decisions, **[MCP servers](#mcp)** (install, list, use), basic tools, and **[two kinds of memory](#memory)** (teleai-style facts, and a file memory in the format of Claude's native memory tool).
+- Ready-made **[toolkits](#toolkits)** for agents *and* plain calls: **Exa** web search, **E2B** cloud sandboxes, an **[on-device sandbox](#on-device-sandbox)** (Python and JavaScript, free), a **[browser you can watch live](#browser)**, **Composio** apps (Gmail, Slack, GitHub, Calendar…), **Cloudflare** (a real browser, DNS, Workers, KV, R2), **[Vapi phone calls](#phone-calls-vapi)** (a voice agent calls people for you and reports back), **[TypeSafe Jev](#jev)** decisions, **[MCP servers](#mcp)** (install, list, use), basic tools, and **[two kinds of memory](#memory)** (teleai-style facts, and a file memory in the format of Claude's native memory tool).
 - **[Skills](#skills)** you can **search** on skills.sh, **install** (GitHub `owner/repo`, a SKILL.md URL, or markdown), **list**, and **use** (`load_skill`), the way the AI SDK and `npx skills add` do.
 - **[models.dev](https://models.dev)** metadata for every model (prices, context, modalities, release dates, logos).
 - Ready-made **widgets**: chat screen, model picker, voice picker with previews, API key settings (providers and toolkits), dictation button, tool approval and question dialogs, a live browser view, and **[ExtensionsView](#search-and-management-ui)** for searching and managing skills and MCP servers.
@@ -125,12 +125,22 @@ Leave `model` out and omni_ai uses `ai.defaultModels[type]`, or the default of t
 Pass keys in code, or let people paste them in your app. Keys set with `setApiKey` are stored in the platform keychain (`flutter_secure_storage`) and loaded on the next launch. Provider ids and toolkit ids work the same way.
 
 ```dart
-final ai = OmniAI(gatewayKey: '...', exaKey: '...', e2bKey: '...', composioKey: 'ak_...', cloudflareToken: '...', jevKey: 'ts_...');
+final ai = OmniAI(gatewayKey: '...', exaKey: '...', e2bKey: '...', composioKey: 'ak_...', cloudflareToken: '...', jevKey: 'ts_...', vapiKey: '...');
 
 await ai.setApiKey('elevenlabs', 'sk_...');
-await ai.setApiKey('exa', '...');                  // toolkits too: exa, e2b, composio, cloudflare
+await ai.setApiKey('exa', '...');                  // toolkits too: exa, e2b, composio, cloudflare, jev, vapi
 final problem = await ai.verifyKey('exa');         // null = works
 ```
+
+Money left on an account (Vercel AI Gateway and OpenRouter):
+
+```dart
+final c = await ai.credits('openrouter');          // ProviderCredits
+print(c);                                          // openrouter: $12.40 left
+print(c.source);                                   // 'account', or 'key' when the key may only read its own limit
+```
+
+OpenRouter's account-wide `/credits` is tried first; a key that may not read it falls back to that key's own limit and spend (`/key`). The raw calls are `ai.gateway.credits()`, `ai.openRouter.credits()` and `ai.openRouter.keyInfo()`.
 
 Drop-in settings section (a field per provider and toolkit, show/hide, check button, "Get a key" link):
 
@@ -140,7 +150,7 @@ ListView(children: [ApiKeySettings(ai: ai, onOpenUrl: (url) => launchUrlString(u
 
 > **Security:** a key inside a shipped app can be extracted. For apps you publish, keep keys on your server — e.g. build your backend with the Vercel AI SDK and talk to it with [`UiMessageStreamClient`](#vercel-ai-sdk-backends-usechat-for-flutter) — or let each user bring their own key.
 
-Where to get keys: [Vercel AI Gateway](https://vercel.com/ai-gateway) · [Google AI Studio](https://aistudio.google.com/apikey) · [OpenRouter](https://openrouter.ai/settings/keys) · [OpenCode Zen](https://opencode.ai/console) · [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) · [Addis AI](https://platform.addisassistant.com) · [Exa](https://dashboard.exa.ai/api-keys) · [E2B](https://e2b.dev/dashboard?tab=keys) · [Composio](https://platform.composio.dev) · [Cloudflare](https://dash.cloudflare.com/profile/api-tokens) · [TypeSafe Jev](https://console.typesafe.ai). LM Studio, memory, skill installation, and public catalog search need no key. Individual MCP servers may require credentials supplied through headers or environment values.
+Where to get keys: [Vercel AI Gateway](https://vercel.com/ai-gateway) · [Google AI Studio](https://aistudio.google.com/apikey) · [OpenRouter](https://openrouter.ai/settings/keys) · [OpenCode Zen](https://opencode.ai/console) · [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) · [Addis AI](https://platform.addisassistant.com) · [Exa](https://dashboard.exa.ai/api-keys) · [E2B](https://e2b.dev/dashboard?tab=keys) · [Composio](https://platform.composio.dev) · [Cloudflare](https://dash.cloudflare.com/profile/api-tokens) · [TypeSafe Jev](https://console.typesafe.ai) · [Vapi](https://dashboard.vapi.ai/org/api-keys). LM Studio, memory, skill installation, and public catalog search need no key. Individual MCP servers may require credentials supplied through headers or environment values.
 
 ## Text
 
@@ -338,6 +348,7 @@ Set keys once (`ai.setApiKey('exa', ...)`, or the `ApiKeySettings` widget, which
 | `ai.e2b` / `E2BToolkit` | `run_code` (Python, JS, bash, R, Java; charts come back as images), `run_command`, `sandbox_write_file`, `sandbox_read_file`, `sandbox_list_files` — one sandbox kept alive per toolkit | [E2B](https://e2b.dev/dashboard?tab=keys) |
 | `ai.composio` / `ComposioToolkit` | `list_connected_apps`, `connect_app` (sign-in link), `find_app_actions`, `run_app_action`, plus any actions you name (`actions: ['GMAIL_SEND_EMAIL']`) as typed tools | [Composio](https://platform.composio.dev) project key (`ak_…`) |
 | `ai.cloudflare` / `CloudflareToolkit` | `browse_page` (real browser → Markdown), `screenshot_page`, zones, DNS read/write, cache purge, Workers, KV, R2 files and share links, and a raw `cloudflare_api` call | [API token](https://dash.cloudflare.com/profile/api-tokens) |
+| `ai.vapi` / `VapiToolkit` | `place_phone_call`, `place_phone_calls`, `get_phone_call` (waits for the result), `list_phone_calls`, `control_phone_call` (say, note, transfer, end), `phone_call_recording`, `list_phone_numbers` — see [Phone calls](#phone-calls-vapi) | [Vapi](https://dashboard.vapi.ai/org/api-keys) private key and a phone number |
 | `ai.jev` / `JevToolkit` | `jev_decide`, `jev_noul`, `jev_choice`, `jev_score`, `jev_box`, `jev_models` — typed decisions with probabilities | [TypeSafe](https://console.typesafe.ai) |
 | `ai.mcp` / `McpRegistry` | Search the official MCP Registry, then `mcp_search` / `mcp_install_catalog` / `mcp_list_servers` / `mcp_call_tool` plus each server's tools | catalog needs no key; server credentials vary; stdio needs a local runtime |
 | `ai.skills` / `SkillRegistry` | Search skills.sh, then `search_skills`, `list_skills`, `load_skill`, `install_skill`, `uninstall_skill`, `read_skill_file` | none |
@@ -429,6 +440,49 @@ await ai.skills.installHit(hits.first);                 // fetches SKILL.md from
 `ai.skills` is also a toolkit: `search_skills`, `preview_skill`, `list_skills`, `is_skill_installed`, `load_skill`, `read_skill_file`, `install_skill`, and `uninstall_skill`. Installation and removal ask for approval. The same resolved tool list can install a skill, check it, load instructions or references, and remove it during one agent run. Skills are saved on the device and picked up by agents on this `OmniAI`.
 
 GitHub folder URLs and `owner/repo@skill` select only matching skills. YAML frontmatter supports folded and multiline descriptions; bundled text references and scripts are available through `read_skill_file`. Installation stores instructions and files; script execution requires a sandbox toolkit supplied by the host app. Binary assets and provider-hosted skill uploads are not included.
+
+### Phone calls (Vapi)
+
+`ai.vapi` lets an agent phone people and businesses for the user. A [Vapi](https://vapi.ai) voice agent is built for each call from its goal (nothing to set up in the Vapi dashboard), makes the call, and reports back with a summary, the answers you asked it to collect, the transcript, the cost and a recording.
+
+```dart
+await ai.setApiKey('vapi', '...');                  // a private key from dashboard.vapi.ai
+ai.vapi
+  ..onBehalfOf = 'Sam Lee'                          // the agent says who it calls for
+  ..phoneNumberId = '...'                           // optional: else the account's first number
+  ..defaultCountryCode = '1'                        // for numbers written without +
+  ..transferNumber = '+14155550123'                 // optional: where it may hand the call
+  ..canCall = (n) => blocked.contains(n) ? 'That number is blocked.' : null;
+
+final agent = ai.agent(toolkits: [ai.vapi], onToolApproval: (call) => showToolApprovalDialog(context, call));
+print(await agent.ask('Call Luigi\'s at +1 415 555 0100 and book a table for 4 at 7pm Friday.'));
+```
+
+- `place_phone_call` and `place_phone_calls` (up to 20 numbers with one goal, e.g. ask five shops for a price) **ask for approval before every call** (`approval:` changes that). Emergency and short service numbers are always refused.
+- Calls take minutes, so placing one returns its id at once; `get_phone_call` with `wait: true` waits for the end and the summary.
+- `collect: {"booked": "true if booked", "time": "time agreed"}` comes back as typed fields (`VapiCall.structuredData`).
+- The agent says it is an AI when asked, sticks to the goal, won't agree to payments, uses the keypad to get through phone menus, and hangs up when done.
+- `control_phone_call` steers a live call: `say` (speak now), `note` (a new instruction for its next turn), `transfer`, `end`. Commands go to the call's Vapi control URL; your private key is never sent there.
+
+Without an agent, use the client directly, and show a call live with `PhoneCallView` (status, transcript as it grows, a Hang up button, then the summary, answers and a play button for the recording):
+
+```dart
+final call = await ai.vapi.client.createCall(
+  to: '+14155550100',
+  phoneNumberId: await ai.vapi.fromNumberId(),
+  agent: const VapiVoiceAgent(
+    goal: 'Ask whether they deliver on Sundays.',
+    collect: {'delivers_sundays': 'true or false'},
+    voiceId: 'Clara',
+  ),
+  scheduleAt: DateTime.now().add(const Duration(hours: 1)),   // optional
+);
+PhoneCallView(client: ai.vapi.client, callId: call.id);
+final done = await ai.vapi.client.waitForCall(call.id);
+print('${done.outcome}: ${done.summary} ${done.structuredData}');
+```
+
+`VapiClient` also has `createCalls`, `listCalls`, `watchCall` (a stream), `say`, `addNote`, `transfer`, `endCall`, `mute`, `recordingLink` (a fresh signed link), `listPhoneNumbers` and `listAssistants`; pass `assistantId` to use a saved assistant instead of `VapiVoiceAgent`. Outbound calls need a phone number in the Vapi account (free Vapi numbers can't call internationally; import Twilio, Telnyx or Vonage numbers for that). Check the recording-consent and calling rules where you and the people you call are.
 
 ### Jev
 

@@ -51,6 +51,7 @@ export 'src/toolkits/device_sandbox.dart';
 export 'src/toolkits/e2b.dart';
 export 'src/toolkits/exa.dart';
 export 'src/toolkits/jev.dart';
+export 'src/toolkits/vapi.dart';
 
 // Models catalog and keys.
 export 'src/catalog/catalog.dart';
@@ -71,6 +72,7 @@ export 'src/flutter/chat_view.dart';
 export 'src/flutter/dictation_button.dart';
 export 'src/flutter/extensions_view.dart';
 export 'src/flutter/model_picker.dart';
+export 'src/flutter/phone_call_view.dart';
 export 'src/flutter/voice_picker.dart';
 
 // Vercel AI SDK backends (useChat for Flutter).

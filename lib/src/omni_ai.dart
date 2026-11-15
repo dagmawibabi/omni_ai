@@ -41,6 +41,7 @@ import 'toolkits/device_sandbox.dart';
 import 'toolkits/e2b.dart';
 import 'toolkits/exa.dart';
 import 'toolkits/jev.dart';
+import 'toolkits/vapi.dart';
 
 /// The one object you need. Holds your keys and providers, and does
 /// everything with a model id string like `google:gemini-2.5-flash`.
@@ -72,6 +73,7 @@ class OmniAI extends ChangeNotifier {
     String composioUserId = 'default',
     String? cloudflareToken,
     String? jevKey,
+    String? vapiKey,
     this.defaultProvider = 'gateway',
     KeyStore? keyStore,
     bool loadSavedKeys = true,
@@ -94,9 +96,10 @@ class OmniAI extends ChangeNotifier {
     composio = ComposioToolkit(apiKey: composioKey, userId: composioUserId, httpClient: httpClient);
     cloudflare = CloudflareToolkit(token: cloudflareToken, httpClient: httpClient);
     jev = JevToolkit(apiKey: jevKey, httpClient: httpClient);
+    vapi = VapiToolkit(apiKey: vapiKey, httpClient: httpClient);
     skills = SkillRegistry(httpClient: httpClient);
     mcp = McpRegistry(httpClient: httpClient, store: this.keyStore);
-    for (final t in [exa, e2b, composio, cloudflare, jev, memory, memoryFiles, deviceSandbox, browser]) {
+    for (final t in [exa, e2b, composio, cloudflare, jev, vapi, memory, memoryFiles, deviceSandbox, browser]) {
       _toolkits[t.id] = t;
     }
     _given = {
@@ -112,6 +115,7 @@ class OmniAI extends ChangeNotifier {
       if (composioKey != null) 'composio',
       if (cloudflareToken != null) 'cloudflare',
       if (jevKey != null) 'jev',
+      if (vapiKey != null) 'vapi',
     };
     if (loadSavedKeys) _keysLoaded = loadKeys();
   }
@@ -136,6 +140,7 @@ class OmniAI extends ChangeNotifier {
     String composioUserId = 'default',
     String? cloudflareToken,
     String? jevKey,
+    String? vapiKey,
     String defaultProvider = 'gateway',
     KeyStore? keyStore,
     bool loadSavedKeys = true,
@@ -156,6 +161,7 @@ class OmniAI extends ChangeNotifier {
         composioUserId: composioUserId,
         cloudflareToken: cloudflareToken,
         jevKey: jevKey,
+        vapiKey: vapiKey,
         defaultProvider: defaultProvider,
         keyStore: keyStore,
         loadSavedKeys: loadSavedKeys,
@@ -185,6 +191,9 @@ class OmniAI extends ChangeNotifier {
 
   /// TypeSafe Jev: typed decisions (noul / choice / score / box).
   late final JevToolkit jev;
+
+  /// Phone calls made by a Vapi voice agent (call, follow, steer, recap).
+  late final VapiToolkit vapi;
 
   /// Install, list and use Agent Skills (`SKILL.md`).
   late final SkillRegistry skills;
@@ -370,6 +379,7 @@ class OmniAI extends ChangeNotifier {
         final ComposioToolkit t => t.apiKey,
         final CloudflareToolkit t => t.token,
         final JevToolkit t => t.apiKey,
+        final VapiToolkit t => t.apiKey,
         final GoogleProvider p => p.apiKey,
         final ElevenLabsProvider p => p.apiKey,
         final AddisAiProvider p => p.apiKey,
@@ -406,6 +416,8 @@ class OmniAI extends ChangeNotifier {
       case CloudflareToolkit():
         p.token = key;
       case JevToolkit():
+        p.apiKey = key;
+      case VapiToolkit():
         p.apiKey = key;
       case GoogleProvider():
         p.apiKey = key;
@@ -455,6 +467,23 @@ class OmniAI extends ChangeNotifier {
       await keyStore.write('cloudflare.r2', [r2.accountId, r2.accessKeyId, r2.secretAccessKey].join('\n'));
     }
     notifyListeners();
+  }
+
+  /// Money left on a provider account: `gateway` (Vercel AI Gateway) or
+  /// `openrouter` (account credits, or the key's own limit when the key
+  /// may not read them; see [ProviderCredits.source]).
+  ///
+  /// ```dart
+  /// final c = await ai.credits('openrouter');
+  /// print(c); // openrouter: $12.40 left
+  /// ```
+  Future<ProviderCredits> credits(String providerId) async {
+    await ready;
+    return switch (provider(providerId)) {
+      final VercelGatewayProvider p => ProviderCredits.fromJson(p.id, {...await p.credits(), 'source': 'account'}),
+      final OpenRouterProvider p => ProviderCredits.fromJson(p.id, await p.credits()),
+      final p => throw UnsupportedFeatureException('${p.name} has no credits endpoint.', provider: p.id),
+    };
   }
 
   /// Providers with a key (or address) set.

@@ -82,7 +82,8 @@ class ModelButton extends StatelessWidget {
 // ---------------------------------------------------------------- agent
 
 /// An agent with every toolkit you've added a key for (Exa web search, an
-/// E2B sandbox, Composio apps, Cloudflare), a skill, memory and a helper.
+/// E2B sandbox, Composio apps, Cloudflare, Vapi phone calls), a skill,
+/// memory and a helper.
 class AgentPage extends StatefulWidget {
   const AgentPage({super.key});
   @override
@@ -153,7 +154,7 @@ class _AgentPageState extends State<AgentPage> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Text(
             kits.isEmpty
-                ? 'Add Exa, E2B, Composio or Cloudflare keys on the Keys tab to give the agent more tools.'
+                ? 'Add Exa, E2B, Composio, Cloudflare or Vapi keys on the Keys tab to give the agent more tools.'
                 : 'Toolkits: ${kits.join(', ')}',
             style: Theme.of(context).textTheme.bodySmall,
           ),

@@ -138,6 +138,30 @@ class OpenRouterProvider extends OpenAICompatibleProvider {
     }
   }
 
+  /// The account's credits: `{total_credits, total_usage, balance,
+  /// source: 'account'}` from `/credits`. A key that may not read account
+  /// credits (401/403/404) falls back to its own limit from `/key`:
+  /// `{limit, usage, limit_remaining, balance, source: 'key'}`.
+  Future<Map<String, dynamic>> credits() async {
+    try {
+      final j = net.json(await net.get(Uri.parse('$baseUrl/credits'), headers: authHeaders(), timeout: const Duration(seconds: 20))) as Map;
+      final d = Map<String, dynamic>.from((j['data'] as Map?) ?? j);
+      final total = (d['total_credits'] as num?)?.toDouble();
+      final used = (d['total_usage'] as num?)?.toDouble();
+      return {...d, if (total != null && used != null) 'balance': total - used, 'source': 'account'};
+    } on AiException catch (e) {
+      if (!(e.isAuthError || e.statusCode == 404)) rethrow;
+    }
+    final k = await keyInfo();
+    final limit = (k['limit'] as num?)?.toDouble();
+    final usage = (k['usage'] as num?)?.toDouble();
+    return {
+      ...k,
+      'balance': (k['limit_remaining'] as num?)?.toDouble() ?? (limit != null && usage != null ? limit - usage : null),
+      'source': 'key',
+    };
+  }
+
   /// The key's limits and spend: `{usage, limit, is_free_tier…}`.
   Future<Map<String, dynamic>> keyInfo() async {
     final j = net.json(await net.get(Uri.parse('$baseUrl/key'), headers: authHeaders())) as Map;
