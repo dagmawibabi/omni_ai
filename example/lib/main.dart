@@ -331,6 +331,7 @@ class _VoicePageState extends State<VoicePage> {
   static const _sources = {
     'device': 'This device',
     'elevenlabs': 'ElevenLabs',
+    'openai': 'OpenAI',
     'google': 'Gemini',
     'gateway': 'AI Gateway',
     'addis': 'Addis AI',

@@ -4,6 +4,8 @@
 
 | Provider | Chat & tools | Images | Speech | Dictation | Video | Embeddings | Model list |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| **OpenAI** (`openai`) — Responses API, built-in web search, code and image tools | ✅ | ✅ | ✅ 13 voices | ✅ | | ✅ | ✅ |
+| **Anthropic** (`anthropic`) — Claude with thinking, caching, web search, PDFs | ✅ | | | | | | ✅ with limits |
 | **Vercel AI Gateway** (`gateway`) — hundreds of models, one key | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ with prices |
 | **Google Gemini** (`google`) | ✅ | ✅ | ✅ 30 voices | ✅ | ✅ | ✅ | ✅ |
 | **OpenRouter** (`openrouter`) — free models too | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ with prices |
@@ -13,7 +15,7 @@
 | **Addis AI** (`addis`) — Amharic, Afaan Oromo, Tigrinya | ✅ | | ✅ | ✅ | | | ✅ voices |
 | **This device** (`device`) — offline, free | | | ✅ | ✅ live | | | ✅ voices |
 | **Cloudflare Workers AI** (`workersai`) — open models on Cloudflare | ✅ | | | | | ✅ | ✅ |
-| **Any OpenAI-compatible API** (OpenAI, Groq, Ollama, Together…) | ✅ | ✅ | ✅ | ✅ | | ✅ | ✅ |
+| **Any OpenAI-compatible API** (Groq, Ollama, Together, vLLM…) | ✅ | ✅ | ✅ | ✅ | | ✅ | ✅ |
 
 Plus:
 
@@ -70,7 +72,7 @@ Only needed if you use dictation or the device voice. The on-device sandbox and 
 ```dart
 import 'package:omni_ai/omni_ai.dart';
 
-final ai = OmniAI(googleKey: 'AIza...');           // or gatewayKey:, openRouterKey:, openCodeKey:, ...
+final ai = OmniAI(googleKey: 'AIza...');           // or openAIKey:, anthropicKey:, gatewayKey:, openRouterKey:, ...
 
 final answer = await ai.ask('Why is the sky blue?');
 print(answer);
@@ -109,6 +111,8 @@ Every call takes a `model` string: **`provider:model`**.
 
 ```dart
 'gateway:openai/gpt-5'              // Vercel AI Gateway (also the default: 'openai/gpt-5' works)
+'openai:gpt-6-luna'                 // OpenAI, with your own key
+'anthropic:claude-opus-5-5'         // Anthropic, with your own key
 'google:gemini-2.5-flash'           // Google AI Studio
 'openrouter:meta-llama/llama-3.3-70b-instruct:free'
 'opencode:claude-sonnet-5-5'        // OpenCode Zen (paid models; its free ones only work in OpenCode)
@@ -150,7 +154,7 @@ ListView(children: [ApiKeySettings(ai: ai, onOpenUrl: (url) => launchUrlString(u
 
 > **Security:** a key inside a shipped app can be extracted. For apps you publish, keep keys on your server — e.g. build your backend with the Vercel AI SDK and talk to it with [`UiMessageStreamClient`](#vercel-ai-sdk-backends-usechat-for-flutter) — or let each user bring their own key.
 
-Where to get keys: [Vercel AI Gateway](https://vercel.com/ai-gateway) · [Google AI Studio](https://aistudio.google.com/apikey) · [OpenRouter](https://openrouter.ai/settings/keys) · [OpenCode Zen](https://opencode.ai/console) · [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) · [Addis AI](https://platform.addisassistant.com) · [Exa](https://dashboard.exa.ai/api-keys) · [E2B](https://e2b.dev/dashboard?tab=keys) · [Composio](https://platform.composio.dev) · [Cloudflare](https://dash.cloudflare.com/profile/api-tokens) · [TypeSafe Jev](https://console.typesafe.ai) · [Vapi](https://dashboard.vapi.ai/org/api-keys). LM Studio, memory, skill installation, and public catalog search need no key. Individual MCP servers may require credentials supplied through headers or environment values.
+Where to get keys: [OpenAI](https://platform.openai.com/api-keys) · [Anthropic](https://platform.claude.com/settings/keys) · [Vercel AI Gateway](https://vercel.com/ai-gateway) · [Google AI Studio](https://aistudio.google.com/apikey) · [OpenRouter](https://openrouter.ai/settings/keys) · [OpenCode Zen](https://opencode.ai/console) · [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) · [Addis AI](https://platform.addisassistant.com) · [Exa](https://dashboard.exa.ai/api-keys) · [E2B](https://e2b.dev/dashboard?tab=keys) · [Composio](https://platform.composio.dev) · [Cloudflare](https://dash.cloudflare.com/profile/api-tokens) · [TypeSafe Jev](https://console.typesafe.ai) · [Vapi](https://dashboard.vapi.ai/org/api-keys). LM Studio, memory, skill installation, and public catalog search need no key. Individual MCP servers may require credentials supplied through headers or environment values.
 
 ## Text
 
@@ -807,12 +811,70 @@ final models = await ai.listModels(provider: 'lmstudio'); // shows which are loa
 await ai.ask('Hello', model: 'lmstudio:qwen/qwen3-8b');
 ```
 
+## OpenAI and Anthropic
+
+Both take your own API key and are built on each company's native API, not a compatibility layer.
+
+```dart
+final ai = OmniAI(openAIKey: 'sk-...', anthropicKey: 'sk-ant-...');   // or ai.setApiKey('openai' | 'anthropic', ...)
+
+await ai.ask('Hi', model: 'openai:gpt-6-luna');
+await ai.ask('Hi', model: 'anthropic:claude-opus-5-5');
+```
+
+**Anthropic** (`ai.anthropic`, Messages API):
+
+- `reasoning:` becomes adaptive thinking plus an effort level on current Claude models, or a thinking budget on older ones. Thinking summaries stream as `ReasoningDelta`s (`thinkingDisplay`). Each model's rules are handled for you. Where Claude Opus 5.5 can't turn thinking off, `ReasoningEffort.none` uses low effort instead. Where Claude Sonnet 5.5 refuses `disabled`, it sends `between_tools`. Where a model refuses forced tool use, it uses `auto` and tells the model which tool to call.
+- Thinking blocks, server-tool results and fallback markers go back to the model exactly as it wrote them, which the API requires for multi-step tool use.
+- Prompt caching is on by default (`promptCaching`). Usage reports cache reads as `cachedInputTokens`.
+- Images, PDFs and text files work as input (`FilePart.pdf(bytes)`).
+- Structured output (`generateObject`) uses `output_config.format`.
+- Refusal fallbacks are on by default (`refusalFallback`) for the models whose classifiers may decline a request (Claude Fable 5.1+, Opus 5+, Sonnet 5.5+): the API answers with a fallback model instead of stopping. A refusal that still happens ends with `FinishReason.contentFilter`.
+- `pause_turn` (a long server-tool turn) is continued automatically.
+- `ai.anthropic.countTokens(model, request)` counts input tokens for free. `listModels` returns context and output limits from the Models API.
+- API version `2026-10-21` refuses `temperature`, `top_p` and `top_k`, so they aren't sent. Pass `AnthropicProvider(apiVersion: '2023-06-01')` to keep using them.
+
+Anthropic's own tools, and other per-call options:
+
+```dart
+ai.streamText(
+  model: 'anthropic:claude-opus-5-5',
+  prompt: 'What changed in Flutter this week?',
+  providerOptions: const AnthropicOptions(
+    webSearch: true, webSearchMaxUses: 3,  // sources stream as SourceOutput
+    webFetch: true,
+    codeExecution: true,
+    cacheTtl: '1h',
+    effort: 'max',                         // an effort level by its API name
+  ).toJson(),
+);
+```
+
+**OpenAI** (`ai.openAI`):
+
+- Chat uses the **Responses API**. Reasoning summaries stream as `ReasoningDelta`s. A reasoning model's encrypted reasoning is carried to the next turn, and nothing is stored at OpenAI unless you set `store: true`. Messages with audio go through Chat Completions. Set `useResponsesApi: false` for Chat Completions everywhere.
+- Images (`gpt-image-*`, `dall-e-*`; `aspectRatio` maps to a size; reference images use `/images/edits`), speech (`ai.listVoices('openai')`), transcription and embeddings.
+- `organization:` and `project:` set the matching headers.
+
+```dart
+ai.streamText(
+  model: 'openai:gpt-6-luna',
+  prompt: "Find this week's Dart release notes and chart the downloads.",
+  reasoning: ReasoningEffort.medium,
+  providerOptions: const OpenAIOptions(
+    webSearch: true,          // citations stream as SourceOutput
+    codeInterpreter: true,
+    imageGeneration: true,    // images stream as FileOutput
+    verbosity: 'low',
+  ).toJson(),
+);
+```
+
 ## More providers
 
 Anything that speaks the OpenAI Chat Completions API:
 
 ```dart
-ai.register(OpenAICompatibleProvider(id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', apiKey: '...'));
 ai.register(OpenAICompatibleProvider(id: 'groq',   name: 'Groq',   baseUrl: 'https://api.groq.com/openai/v1', apiKey: '...'));
 ai.register(OpenAICompatibleProvider(id: 'ollama', name: 'Ollama', baseUrl: 'http://localhost:11434/v1'));
 

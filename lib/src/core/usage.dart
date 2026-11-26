@@ -76,9 +76,9 @@ enum FinishReason {
   static FinishReason parse(String? s) => switch (s?.toLowerCase()) {
         null => unknown,
         'stop' || 'end_turn' || 'stop_sequence' || 'finish_reason_stop' || 'completed' => stop,
-        'length' || 'max_tokens' || 'incomplete' => length,
+        'length' || 'max_tokens' || 'max_output_tokens' || 'model_context_window_exceeded' || 'incomplete' => length,
         'tool_calls' || 'function_call' || 'tool_use' || 'requires_action' => toolCalls,
-        'content_filter' || 'safety' || 'recitation' || 'blocklist' || 'prohibited_content' || 'spii' => contentFilter,
+        'content_filter' || 'safety' || 'recitation' || 'blocklist' || 'prohibited_content' || 'spii' || 'refusal' => contentFilter,
         'error' || 'failed' => error,
         _ => other,
       };
@@ -90,7 +90,8 @@ enum ReasoningEffort { none, minimal, low, medium, high, xhigh }
 /// Money left on a provider account, from `OmniAI.credits`. Amounts are
 /// in US dollars; any may be null when the provider doesn't say.
 class ProviderCredits {
-  const ProviderCredits({required this.provider, this.balance, this.used, this.total, this.limit, this.source = 'account', this.raw = const {}});
+  const ProviderCredits(
+      {required this.provider, this.balance, this.used, this.total, this.limit, this.source = 'account', this.raw = const {}});
 
   /// Reads Vercel AI Gateway's `{balance, total_used}` or OpenRouter's
   /// `credits()` map.
