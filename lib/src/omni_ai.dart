@@ -29,6 +29,7 @@ import 'providers/addis_ai.dart';
 import 'providers/anthropic.dart';
 import 'providers/elevenlabs.dart';
 import 'providers/google.dart';
+import 'providers/groq.dart';
 import 'providers/lm_studio.dart';
 import 'providers/openai.dart';
 import 'providers/openai_compatible.dart';
@@ -59,13 +60,14 @@ import 'toolkits/vapi.dart';
 ///
 /// Model ids are `provider:model`. Providers: `gateway` (Vercel AI
 /// Gateway, the default when there is no prefix), `openai`, `anthropic`,
-/// `google`, `openrouter`, `opencode`, `lmstudio`, `elevenlabs`, `addis`,
+/// `groq`, `google`, `openrouter`, `opencode`, `lmstudio`, `elevenlabs`, `addis`,
 /// and any you [register].
 class OmniAI extends ChangeNotifier {
   OmniAI({
     String? gatewayKey,
     String? openAIKey,
     String? anthropicKey,
+    String? groqKey,
     String? googleKey,
     String? openRouterKey,
     String? openCodeKey,
@@ -89,13 +91,14 @@ class OmniAI extends ChangeNotifier {
     gateway = VercelGatewayProvider(apiKey: gatewayKey, appName: appName, appUrl: appUrl, httpClient: httpClient);
     openAI = OpenAIProvider(apiKey: openAIKey, httpClient: httpClient);
     anthropic = AnthropicProvider(apiKey: anthropicKey, httpClient: httpClient);
+    groq = GroqProvider(apiKey: groqKey, httpClient: httpClient);
     google = GoogleProvider(apiKey: googleKey, httpClient: httpClient);
     openRouter = OpenRouterProvider(apiKey: openRouterKey, appName: appName, appUrl: appUrl, httpClient: httpClient);
     openCode = OpenCodeProvider(apiKey: openCodeKey, httpClient: httpClient);
     lmStudio = LmStudioProvider(serverUrl: lmStudioUrl ?? 'http://localhost:1234', httpClient: httpClient);
     elevenLabs = ElevenLabsProvider(apiKey: elevenLabsKey, httpClient: httpClient);
     addis = AddisAiProvider(apiKey: addisKey, httpClient: httpClient);
-    for (final p in [gateway, openAI, anthropic, google, openRouter, openCode, lmStudio, elevenLabs, addis]) {
+    for (final p in [gateway, openAI, anthropic, groq, google, openRouter, openCode, lmStudio, elevenLabs, addis]) {
       _providers[p.id] = p;
     }
     exa = ExaToolkit(apiKey: exaKey, httpClient: httpClient);
@@ -113,6 +116,7 @@ class OmniAI extends ChangeNotifier {
       if (gatewayKey != null) 'gateway',
       if (openAIKey != null) 'openai',
       if (anthropicKey != null) 'anthropic',
+      if (groqKey != null) 'groq',
       if (googleKey != null) 'google',
       if (openRouterKey != null) 'openrouter',
       if (openCodeKey != null) 'opencode',
@@ -139,6 +143,7 @@ class OmniAI extends ChangeNotifier {
     String? gatewayKey,
     String? openAIKey,
     String? anthropicKey,
+    String? groqKey,
     String? googleKey,
     String? openRouterKey,
     String? openCodeKey,
@@ -162,6 +167,7 @@ class OmniAI extends ChangeNotifier {
         gatewayKey: gatewayKey,
         openAIKey: openAIKey,
         anthropicKey: anthropicKey,
+        groqKey: groqKey,
         googleKey: googleKey,
         openRouterKey: openRouterKey,
         openCodeKey: openCodeKey,
@@ -190,6 +196,9 @@ class OmniAI extends ChangeNotifier {
 
   /// Anthropic's Claude models with your own key.
   late final AnthropicProvider anthropic;
+
+  /// Groq with your own key: fast open models, Whisper and Orpheus speech.
+  late final GroqProvider groq;
   late final GoogleProvider google;
   late final OpenRouterProvider openRouter;
   late final OpenCodeProvider openCode;
@@ -368,7 +377,7 @@ class OmniAI extends ChangeNotifier {
 
   /// Reads saved keys into providers that weren't given one in code.
   Future<void> loadKeys() async {
-    for (final p in [gateway, openAI, anthropic, google, openRouter, openCode, elevenLabs, addis]) {
+    for (final p in [gateway, openAI, anthropic, groq, google, openRouter, openCode, elevenLabs, addis]) {
       if (_given.contains(p.id)) continue;
       final k = await keyStore.read('key.${p.id}');
       if (k != null && k.isNotEmpty) _setRaw(p.id, k);

@@ -1,3 +1,12 @@
+## 0.11.0
+
+- **Groq** provider (`groq`, `ai.groq`, `OmniAI(groqKey: …)`): chat, streaming and tools for Groq's models; Whisper transcription; Orpheus speech. Before, Groq had to be registered by hand as an `OpenAICompatibleProvider`, and its key wasn't restored at start or listed in `ApiKeySettings`. Both now happen. Default models: `openai/gpt-oss-120b`, `whisper-large-v3-turbo`, `canopylabs/orpheus-v1-english`.
+  - `ReasoningEffort` maps to the `reasoning_effort` each model takes. GPT-OSS takes `low`–`high`. Qwen takes `none`–`high`. Muse Spark takes `low`–`xhigh`. Reasoning models other than GPT-OSS are asked for `reasoning_format: parsed`, so thinking streams as `ReasoningDelta` instead of `<think>` tags in the text.
+  - Structured output (`generateObject`) is requested without streaming, as Groq requires. Models without JSON-schema support fall back to JSON mode.
+  - Orpheus speech: text is split into Groq's 200-character pieces and the WAV clips are joined into one. `instructions` become a vocal direction (`[cheerful]`) on the English model. Twelve voices are listed (English and Saudi Arabic).
+  - `listModels` reads Groq's context windows and output limits, skips inactive models and safety classifiers, and sorts models into chat, transcription and speech.
+- An app that registers its own provider with id `groq` replaces the built-in one, as before.
+
 ## 0.10.0
 
 - **OpenAI** provider (`openai`, `ai.openAI`, `OmniAI(openAIKey: …)`), built on the Responses API. Text, reasoning summaries and tool calls stream. A reasoning model's encrypted reasoning is carried between turns with `store: false` (the default), and system messages go as `developer` to reasoning models. Built-in tools are turned on with `OpenAIOptions`: web search (citations as `SourceOutput`), file search, code interpreter and image generation (images as `FileOutput`). Also verbosity, service tier, `previous_response_id`, prompt cache key and safety identifier. Structured output uses `text.format`. Messages with audio go through Chat Completions with `max_completion_tokens`. If a request is refused (for example, an organization that isn't verified for reasoning summaries), it is retried once without summaries. Images (`OpenAIImagesModel`): `gpt-image-*` and `dall-e-*`, aspect ratios mapped to sizes, edits with reference images. Speech with OpenAI's 13 voices, transcription, embeddings, a model list sorted by job, and `organization` / `project` headers.

@@ -6,6 +6,7 @@
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | **OpenAI** (`openai`) — Responses API, built-in web search, code and image tools | ✅ | ✅ | ✅ 13 voices | ✅ | | ✅ | ✅ |
 | **Anthropic** (`anthropic`) — Claude with thinking, caching, web search, PDFs | ✅ | | | | | | ✅ with limits |
+| **Groq** (`groq`) — very fast open models (GPT-OSS, Llama, Qwen) | ✅ | | ✅ 12 voices | ✅ Whisper | | | ✅ with limits |
 | **Vercel AI Gateway** (`gateway`) — hundreds of models, one key | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ with prices |
 | **Google Gemini** (`google`) | ✅ | ✅ | ✅ 30 voices | ✅ | ✅ | ✅ | ✅ |
 | **OpenRouter** (`openrouter`) — free models too | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ with prices |
@@ -15,7 +16,7 @@
 | **Addis AI** (`addis`) — Amharic, Afaan Oromo, Tigrinya | ✅ | | ✅ | ✅ | | | ✅ voices |
 | **This device** (`device`) — offline, free | | | ✅ | ✅ live | | | ✅ voices |
 | **Cloudflare Workers AI** (`workersai`) — open models on Cloudflare | ✅ | | | | | ✅ | ✅ |
-| **Any OpenAI-compatible API** (Groq, Ollama, Together, vLLM…) | ✅ | ✅ | ✅ | ✅ | | ✅ | ✅ |
+| **Any OpenAI-compatible API** (Ollama, Together, xAI, vLLM…) | ✅ | ✅ | ✅ | ✅ | | ✅ | ✅ |
 
 Plus:
 
@@ -72,7 +73,7 @@ Only needed if you use dictation or the device voice. The on-device sandbox and 
 ```dart
 import 'package:omni_ai/omni_ai.dart';
 
-final ai = OmniAI(googleKey: 'AIza...');           // or openAIKey:, anthropicKey:, gatewayKey:, openRouterKey:, ...
+final ai = OmniAI(googleKey: 'AIza...');           // or openAIKey:, anthropicKey:, groqKey:, gatewayKey:, openRouterKey:, ...
 
 final answer = await ai.ask('Why is the sky blue?');
 print(answer);
@@ -113,6 +114,7 @@ Every call takes a `model` string: **`provider:model`**.
 'gateway:openai/gpt-5'              // Vercel AI Gateway (also the default: 'openai/gpt-5' works)
 'openai:gpt-6-luna'                 // OpenAI, with your own key
 'anthropic:claude-opus-5-5'         // Anthropic, with your own key
+'groq:openai/gpt-oss-120b'          // Groq
 'google:gemini-2.5-flash'           // Google AI Studio
 'openrouter:meta-llama/llama-3.3-70b-instruct:free'
 'opencode:claude-sonnet-5-5'        // OpenCode Zen (paid models; its free ones only work in OpenCode)
@@ -154,7 +156,7 @@ ListView(children: [ApiKeySettings(ai: ai, onOpenUrl: (url) => launchUrlString(u
 
 > **Security:** a key inside a shipped app can be extracted. For apps you publish, keep keys on your server — e.g. build your backend with the Vercel AI SDK and talk to it with [`UiMessageStreamClient`](#vercel-ai-sdk-backends-usechat-for-flutter) — or let each user bring their own key.
 
-Where to get keys: [OpenAI](https://platform.openai.com/api-keys) · [Anthropic](https://platform.claude.com/settings/keys) · [Vercel AI Gateway](https://vercel.com/ai-gateway) · [Google AI Studio](https://aistudio.google.com/apikey) · [OpenRouter](https://openrouter.ai/settings/keys) · [OpenCode Zen](https://opencode.ai/console) · [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) · [Addis AI](https://platform.addisassistant.com) · [Exa](https://dashboard.exa.ai/api-keys) · [E2B](https://e2b.dev/dashboard?tab=keys) · [Composio](https://platform.composio.dev) · [Cloudflare](https://dash.cloudflare.com/profile/api-tokens) · [TypeSafe Jev](https://console.typesafe.ai) · [Vapi](https://dashboard.vapi.ai/org/api-keys). LM Studio, memory, skill installation, and public catalog search need no key. Individual MCP servers may require credentials supplied through headers or environment values.
+Where to get keys: [OpenAI](https://platform.openai.com/api-keys) · [Anthropic](https://platform.claude.com/settings/keys) · [Groq](https://console.groq.com/keys) · [Vercel AI Gateway](https://vercel.com/ai-gateway) · [Google AI Studio](https://aistudio.google.com/apikey) · [OpenRouter](https://openrouter.ai/settings/keys) · [OpenCode Zen](https://opencode.ai/console) · [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) · [Addis AI](https://platform.addisassistant.com) · [Exa](https://dashboard.exa.ai/api-keys) · [E2B](https://e2b.dev/dashboard?tab=keys) · [Composio](https://platform.composio.dev) · [Cloudflare](https://dash.cloudflare.com/profile/api-tokens) · [TypeSafe Jev](https://console.typesafe.ai) · [Vapi](https://dashboard.vapi.ai/org/api-keys). LM Studio, memory, skill installation, and public catalog search need no key. Individual MCP servers may require credentials supplied through headers or environment values.
 
 ## Text
 
@@ -870,15 +872,30 @@ ai.streamText(
 );
 ```
 
+## Groq
+
+```dart
+final ai = OmniAI(groqKey: 'gsk_...');                          // or ai.setApiKey('groq', ...)
+
+await ai.ask('Hi', model: 'groq:openai/gpt-oss-120b');
+final words = await ai.transcribe(audio: bytes, model: 'groq:whisper-large-v3-turbo');
+await ai.speak('Hello there!', model: 'groq:canopylabs/orpheus-v1-english', voice: 'troy');
+```
+
+- `reasoning:` becomes the `reasoning_effort` each model takes: GPT-OSS takes low to high, Qwen takes none to high, and Muse Spark takes low to xhigh. Thinking streams as `ReasoningDelta`s, not as `<think>` tags in the answer.
+- `generateObject` works: Groq can't stream JSON output that follows a schema, so it is asked for without streaming, and models without schema support fall back to JSON mode.
+- Orpheus speech: text longer than Groq's 200-character limit is sent in pieces and joined into one WAV. `instructions:` becomes a vocal direction such as `[cheerful]` (English model). Voices: `ai.listVoices('groq')`.
+- The model list includes context windows and output limits.
+
 ## More providers
 
 Anything that speaks the OpenAI Chat Completions API:
 
 ```dart
-ai.register(OpenAICompatibleProvider(id: 'groq',   name: 'Groq',   baseUrl: 'https://api.groq.com/openai/v1', apiKey: '...'));
+ai.register(OpenAICompatibleProvider(id: 'xai',    name: 'xAI',    baseUrl: 'https://api.x.ai/v1', apiKey: '...'));
 ai.register(OpenAICompatibleProvider(id: 'ollama', name: 'Ollama', baseUrl: 'http://localhost:11434/v1'));
 
-await ai.ask('Hi', model: 'groq:llama-3.3-70b-versatile');
+await ai.ask('Hi', model: 'xai:grok-4');
 ```
 
 Or subclass `AiProvider` for a different API.

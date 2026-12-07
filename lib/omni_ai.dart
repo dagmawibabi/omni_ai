@@ -1,4 +1,4 @@
-/// One easy API for every AI provider: OpenAI, Anthropic, Vercel AI Gateway, Google Gemini,
+/// One easy API for every AI provider: OpenAI, Anthropic, Groq, Vercel AI Gateway, Google Gemini,
 /// OpenRouter, LM Studio, ElevenLabs, Addis AI and on-device speech.
 ///
 /// ```dart
@@ -31,6 +31,7 @@ export 'src/providers/addis_batches.dart';
 export 'src/providers/anthropic.dart';
 export 'src/providers/elevenlabs.dart';
 export 'src/providers/google.dart';
+export 'src/providers/groq.dart';
 export 'src/providers/lm_studio.dart';
 export 'src/providers/openai.dart';
 export 'src/providers/openai_compatible.dart';
