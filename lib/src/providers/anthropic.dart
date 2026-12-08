@@ -1,12 +1,15 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show MediaType;
 
 import '../catalog/model_info.dart';
 import '../core/cancel.dart';
 import '../core/errors.dart';
 import '../core/http.dart';
+import '../core/jobs.dart';
 import '../core/media.dart';
 import '../core/messages.dart';
 import '../core/models.dart';
@@ -42,7 +45,7 @@ import 'provider.dart';
 /// - Thinking blocks and server-tool results go back to the model exactly
 ///   as it wrote them, as the API requires.
 /// - [countTokens] and a model list with context and output limits.
-class AnthropicProvider extends AiProvider {
+class AnthropicProvider extends AiProvider implements HasApiKey {
   AnthropicProvider({
     this.apiKey,
     this.baseUrl = defaultBaseUrl,
@@ -62,6 +65,7 @@ class AnthropicProvider extends AiProvider {
   /// older version.
   static const defaultApiVersion = '2026-10-21';
 
+  @override
   String? apiKey;
 
   /// e.g. `https://api.anthropic.com/v1` (no trailing slash).
@@ -110,6 +114,15 @@ class AnthropicProvider extends AiProvider {
 
   @override
   LanguageModel languageModel(String modelId) => AnthropicChatModel(this, modelId);
+
+  /// The `anthropic-beta` flag for the Files API.
+  static const filesBeta = 'files-api-2025-04-14';
+
+  /// Upload files once and send them by id (`FilePart.uploaded`).
+  late final AnthropicFiles files = AnthropicFiles(this);
+
+  /// Message Batches: many requests at half price, answered within a day.
+  late final AnthropicBatches batches = AnthropicBatches(this);
 
   /// Headers for a request, with [extraBetas] added to [betas].
   Map<String, String> authHeaders({Iterable<String> extraBetas = const []}) {
@@ -235,6 +248,7 @@ class AnthropicProvider extends AiProvider {
     final options = AnthropicOptions.from(r.providerOptions);
     final rest = Map<String, dynamic>.of(r.providerOptions)..remove(AnthropicOptions.key);
     final usedBetas = <String>{...options.betas};
+    if (r.messages.any((m) => m.files.any((f) => f.fileId != null))) usedBetas.add(filesBeta);
     final system = <String>[];
     final messages = messagesJson(r.messages, t, system);
     if (continuation.isNotEmpty) messages.add({'role': 'assistant', 'content': continuation});
@@ -441,6 +455,12 @@ class AnthropicProvider extends AiProvider {
 
   /// A file as an image or document block.
   Map<String, dynamic> fileJson(FilePart p) {
+    if (p.fileId != null) {
+      return {
+        'type': p.isImage ? 'image' : 'document',
+        'source': {'type': 'file', 'file_id': p.fileId},
+      };
+    }
     if (p.isImage) {
       if (p.bytes != null) {
         final type = p.mediaType == 'image/*' ? sniffMediaType(p.bytes!, fallback: 'image/png') : p.mediaType;
@@ -928,3 +948,132 @@ class _Segment {
 }
 
 class _RetryPlain implements Exception {}
+
+/// Anthropic's Files API (beta): upload once, send by id.
+class AnthropicFiles implements ProviderFiles {
+  AnthropicFiles(this.p);
+  final AnthropicProvider p;
+
+  Map<String, String> get _headers => p.authHeaders(extraBetas: const [AnthropicProvider.filesBeta]);
+
+  @override
+  Future<ProviderFile> upload(Uint8List bytes, {required String filename, String? mediaType, CancelToken? cancelToken}) async {
+    final type = mediaType ?? sniffMediaType(bytes, fallback: 'application/octet-stream');
+    final j = p.net.json(await p.net.multipart(
+      Uri.parse('${p.baseUrl}/files'),
+      headers: _headers,
+      files: [http.MultipartFile.fromBytes('file', bytes, filename: filename, contentType: MediaType.parse(type))],
+      timeout: const Duration(minutes: 5),
+      cancelToken: cancelToken,
+    )) as Map;
+    return ProviderFile.fromJson(p.id, {'mime_type': type, ...j});
+  }
+
+  @override
+  Future<List<ProviderFile>> list({CancelToken? cancelToken}) async {
+    final j = p.net.json(await p.net.get(Uri.parse('${p.baseUrl}/files?limit=1000'), headers: _headers, cancelToken: cancelToken)) as Map;
+    return [for (final f in (j['data'] as List? ?? const []).whereType<Map>()) ProviderFile.fromJson(p.id, f)];
+  }
+
+  @override
+  Future<void> delete(String id, {CancelToken? cancelToken}) async {
+    p.net.ensureOk(await p.net.delete(Uri.parse('${p.baseUrl}/files/$id'), headers: _headers, cancelToken: cancelToken));
+  }
+}
+
+/// Anthropic's Message Batches API.
+///
+/// ```dart
+/// final job = await ai.anthropic.batches.create([
+///   BatchRequest.prompt('q1', modelId: 'claude-haiku-5-5', prompt: 'Capital of France?'),
+///   BatchRequest.prompt('q2', modelId: 'claude-haiku-5-5', prompt: 'Capital of Kenya?'),
+/// ]);
+/// final results = await ai.anthropic.batches.wait(job.id);
+/// ```
+class AnthropicBatches extends ProviderBatches {
+  AnthropicBatches(this.p);
+  final AnthropicProvider p;
+
+  @override
+  Future<BatchJob> create(List<BatchRequest> requests, {CancelToken? cancelToken}) async {
+    final betas = <String>{};
+    final items = <Map<String, dynamic>>[];
+    for (final r in requests) {
+      final built = p.buildBody(r.modelId, r.request, stream: false);
+      betas.addAll(built.betas.where((b) => !b.startsWith('server-side-fallback')));
+      final params = Map<String, dynamic>.of(built.body)..remove('fallbacks');
+      items.add({'custom_id': r.customId, 'params': params});
+    }
+    final j = p.net.json(await p.net.post(Uri.parse('${p.baseUrl}/messages/batches'),
+        headers: p.authHeaders(extraBetas: betas), json: {'requests': items}, timeout: const Duration(minutes: 5), cancelToken: cancelToken));
+    return job(j as Map);
+  }
+
+  @override
+  Future<BatchJob> get(String id, {CancelToken? cancelToken}) async =>
+      job(p.net.json(await p.net.get(Uri.parse('${p.baseUrl}/messages/batches/$id'), headers: p.authHeaders(), cancelToken: cancelToken))
+          as Map);
+
+  @override
+  Future<BatchJob> cancel(String id, {CancelToken? cancelToken}) async => job(p.net.json(await p.net
+      .post(Uri.parse('${p.baseUrl}/messages/batches/$id/cancel'), headers: p.authHeaders(), cancelToken: cancelToken)) as Map);
+
+  @override
+  Future<List<BatchResult>> results(String id, {CancelToken? cancelToken}) async {
+    final b = await get(id, cancelToken: cancelToken);
+    final url = b.raw['results_url'] as String? ?? '${p.baseUrl}/messages/batches/$id/results';
+    final res = await p.net.get(Uri.parse(url), headers: p.authHeaders(), timeout: const Duration(minutes: 5), cancelToken: cancelToken);
+    p.net.ensureOk(res);
+    return [
+      for (final line in const LineSplitter().convert(utf8.decode(res.bodyBytes)))
+        if (line.trim().isNotEmpty) result(jsonDecode(line) as Map),
+    ];
+  }
+
+  static BatchResult result(Map j) {
+    final r = (j['result'] as Map?) ?? const {};
+    final type = '${r['type']}';
+    if (type != 'succeeded') {
+      final e = r['error'];
+      final msg = e is Map ? '${(e['error'] as Map?)?['message'] ?? e['message'] ?? e['type']}' : type;
+      return BatchResult(customId: '${j['custom_id']}', error: msg, raw: Map<String, dynamic>.from(j));
+    }
+    final m = (r['message'] as Map?) ?? const {};
+    final text = [
+      for (final b in (m['content'] as List? ?? const []).whereType<Map>())
+        if (b['type'] == 'text') '${b['text']}',
+    ].join();
+    final u = (m['usage'] as Map?) ?? const {};
+    int n(Object? v) => (v as num?)?.toInt() ?? 0;
+    return BatchResult(
+      customId: '${j['custom_id']}',
+      text: text,
+      usage: Usage(
+        inputTokens: n(u['input_tokens']) + n(u['cache_read_input_tokens']) + n(u['cache_creation_input_tokens']),
+        outputTokens: n(u['output_tokens']),
+        cachedInputTokens: n(u['cache_read_input_tokens']),
+      ),
+      raw: Map<String, dynamic>.from(j),
+    );
+  }
+
+  BatchJob job(Map j) {
+    final c = (j['request_counts'] as Map?) ?? const {};
+    int n(Object? v) => (v as num?)?.toInt() ?? 0;
+    final status = switch ('${j['processing_status']}') {
+      'in_progress' => BatchStatus.running,
+      'canceling' => BatchStatus.canceling,
+      _ => BatchStatus.done,
+    };
+    return BatchJob(
+      id: '${j['id']}',
+      provider: p.id,
+      status: status,
+      total: n(c['processing']) + n(c['succeeded']) + n(c['errored']) + n(c['canceled']) + n(c['expired']),
+      succeeded: n(c['succeeded']),
+      failed: n(c['errored']) + n(c['expired']),
+      createdAt: DateTime.tryParse('${j['created_at']}'),
+      raw: Map<String, dynamic>.from(j),
+    );
+  }
+}

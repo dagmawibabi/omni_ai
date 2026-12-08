@@ -23,7 +23,7 @@ import 'provider.dart';
 ///   id: 'groq', name: 'Groq',
 ///   baseUrl: 'https://api.groq.com/openai/v1', apiKey: '...');
 /// ```
-class OpenAICompatibleProvider extends AiProvider {
+class OpenAICompatibleProvider extends AiProvider implements HasApiKey {
   OpenAICompatibleProvider({
     required String id,
     required String name,
@@ -41,6 +41,7 @@ class OpenAICompatibleProvider extends AiProvider {
 
   /// e.g. `https://api.openai.com/v1` (no trailing slash).
   String baseUrl;
+  @override
   String? apiKey;
   final Map<String, String> headers;
   final Set<ModelType> supportedTypes;
@@ -79,6 +80,13 @@ class OpenAICompatibleProvider extends AiProvider {
   /// Whether [modelId] makes images through chat (`modalities`) rather than
   /// `/images/generations`.
   bool chatImages(String modelId) => false;
+
+  /// Whether to send `stream_options` (some servers reject it).
+  bool get sendsStreamOptions => true;
+
+  /// Whether [modelId] writes its thinking inline as `<think>…</think>`,
+  /// to be split out into [ReasoningDelta]s.
+  bool thinksInTags(String modelId) => false;
 
   @override
   LanguageModel languageModel(String modelId) => OpenAIChatModel(this, modelId);
@@ -166,6 +174,12 @@ class OpenAICompatibleProvider extends AiProvider {
   }
 
   Map<String, dynamic> _fileJson(FilePart p) {
+    if (p.fileId != null) {
+      return {
+        'type': 'file',
+        'file': {'file_id': p.fileId},
+      };
+    }
     if (p.isImage) {
       return {
         'type': 'image_url',
@@ -194,7 +208,7 @@ class OpenAICompatibleProvider extends AiProvider {
       'model': modelId,
       'messages': messagesJson(r.messages, withProviderData: !plain),
       'stream': stream,
-      if (stream) 'stream_options': {'include_usage': true},
+      if (stream && sendsStreamOptions) 'stream_options': {'include_usage': true},
       if (r.tools.isNotEmpty) 'tools': toolsJson(modelId, r.tools),
       if (r.tools.isNotEmpty && tc != null)
         'tool_choice': tc.kind == 'tool'
@@ -258,6 +272,8 @@ class OpenAIChatModel implements LanguageModel {
     var finish = FinishReason.unknown;
     var usage = const Usage();
     var wrote = false;
+    final tags = p.thinksInTags(modelId) ? ThinkTagSplitter() : null;
+    final cited = <String>{};
 
     Stream<String> data;
     try {
@@ -271,6 +287,10 @@ class OpenAIChatModel implements LanguageModel {
         }
         if (j['error'] != null) throw p.net.apiError(400, chunk);
         if (j['usage'] is Map) usage = Usage.fromJson(j['usage']);
+        // Perplexity and others list their sources beside the choices.
+        for (final s in citationsIn(j)) {
+          if (cited.add(s.url)) yield s;
+        }
         final choices = j['choices'];
         if (choices is! List || choices.isEmpty) continue;
         final first = choices.first as Map;
@@ -294,10 +314,33 @@ class OpenAIChatModel implements LanguageModel {
         }
 
         final content = d['content'];
-        final text = content is List ? content.map((c) => c is Map ? (c['text'] ?? '') : '$c').join() : content;
-        if (text is String && text.isNotEmpty) {
+        String? text;
+        if (content is List) {
+          // Mistral's reasoning models send typed chunks; thinking ones
+          // hold their own list of text pieces.
+          final out = StringBuffer();
+          for (final c in content) {
+            if (c is Map && c['type'] == 'thinking') {
+              final t = (c['thinking'] as List? ?? const []).map((x) => x is Map ? (x['text'] ?? '') : '$x').join();
+              if (t.isNotEmpty) {
+                wrote = true;
+                yield ReasoningDelta(t);
+              }
+            } else {
+              out.write(c is Map ? (c['text'] ?? '') : '$c');
+            }
+          }
+          text = out.toString();
+        } else if (content is String) {
+          text = content;
+        }
+        if (text != null && text.isNotEmpty) {
           wrote = true;
-          yield TextDelta(text);
+          if (tags == null) {
+            yield TextDelta(text);
+          } else {
+            yield* Stream.fromIterable(tags.add(text));
+          }
         }
 
         final images = d['images'];
@@ -346,6 +389,7 @@ class OpenAIChatModel implements LanguageModel {
       rethrow;
     }
 
+    if (tags != null) yield* Stream.fromIterable(tags.flush());
     final ordered = calls.keys.toList()..sort();
     for (final i in ordered) {
       final c = calls[i]!;
@@ -383,6 +427,85 @@ class OpenAIChatModel implements LanguageModel {
 }
 
 class _RetryPlain implements Exception {}
+
+/// Sources listed beside the choices in a chunk: Perplexity's
+/// `search_results` (with titles) or bare `citations` URLs.
+List<SourceOutput> citationsIn(Map j) {
+  final out = <SourceOutput>[];
+  final results = j['search_results'];
+  if (results is List) {
+    for (final r in results.whereType<Map>()) {
+      if (r['url'] is String) out.add(SourceOutput(url: r['url'] as String, title: r['title'] as String?));
+    }
+  }
+  final citations = j['citations'];
+  if (citations is List) {
+    for (final c in citations) {
+      if (c is String) out.add(SourceOutput(url: c));
+    }
+  }
+  return out;
+}
+
+/// Splits streamed text with inline `<think>…</think>` into
+/// [ReasoningDelta]s and [TextDelta]s, even when a tag is cut across chunks.
+class ThinkTagSplitter {
+  static const _open = '<think>';
+  static const _close = '</think>';
+  var _inside = false;
+  var _pending = '';
+  var _afterClose = false;
+  var _started = false;
+
+  List<StreamPart> add(String chunk) {
+    _pending += chunk;
+    final out = <StreamPart>[];
+    while (_pending.isNotEmpty) {
+      final tag = _inside ? _close : _open;
+      final at = _pending.indexOf(tag);
+      if (at >= 0) {
+        _emit(out, _pending.substring(0, at));
+        _pending = _pending.substring(at + tag.length);
+        _inside = !_inside;
+        if (!_inside) _afterClose = true;
+        continue;
+      }
+      // Hold back a tail that may be the start of a tag.
+      var keep = 0;
+      for (var n = tag.length - 1; n > 0; n--) {
+        if (_pending.endsWith(tag.substring(0, n))) {
+          keep = n;
+          break;
+        }
+      }
+      _emit(out, _pending.substring(0, _pending.length - keep));
+      _pending = _pending.substring(_pending.length - keep);
+      break;
+    }
+    return out;
+  }
+
+  List<StreamPart> flush() {
+    final out = <StreamPart>[];
+    _emit(out, _pending);
+    _pending = '';
+    return out;
+  }
+
+  void _emit(List<StreamPart> out, String text) {
+    if (text.isEmpty) return;
+    if (_inside) {
+      out.add(ReasoningDelta(text));
+      return;
+    }
+    // Drop the blank lines models put around the thinking.
+    if (_afterClose || !_started) text = text.replaceFirst(RegExp(r'^\s+'), '');
+    if (text.isEmpty) return;
+    _afterClose = false;
+    _started = true;
+    out.add(TextDelta(text));
+  }
+}
 
 /// The `input_audio.format` name for a clip: `wav`, `mp3`, `ogg`, `flac`,
 /// `aac`, `webm`. Voice notes from messengers (Opus in Ogg, `.oga`) and
@@ -480,6 +603,7 @@ class OpenAIImageModel implements ImageModel {
           for (var i = 0; i < r.referenceImages.length; i++)
             http.MultipartFile.fromBytes('image[]', r.referenceImages[i],
                 filename: 'image$i.${GeneratedFile.extensionFor(sniffMediaType(r.referenceImages[i]))}'),
+          if (r.mask != null) http.MultipartFile.fromBytes('mask', r.mask!, filename: 'mask.png'),
         ],
         timeout: const Duration(minutes: 4),
         cancelToken: token,

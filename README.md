@@ -4,19 +4,32 @@
 
 | Provider | Chat & tools | Images | Speech | Dictation | Video | Embeddings | Model list |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| **OpenAI** (`openai`) — Responses API, built-in web search, code and image tools | ✅ | ✅ | ✅ 13 voices | ✅ | | ✅ | ✅ |
-| **Anthropic** (`anthropic`) — Claude with thinking, caching, web search, PDFs | ✅ | | | | | | ✅ with limits |
+| **OpenAI** (`openai`) — Responses API, built-in web search, code and image tools, realtime voice, files, batches | ✅ | ✅ + masks | ✅ 13 voices | ✅ | | ✅ | ✅ |
+| **Anthropic** (`anthropic`) — Claude with thinking, caching, web search, PDFs, files, batches | ✅ | | | | | | ✅ with limits |
 | **Groq** (`groq`) — very fast open models (GPT-OSS, Llama, Qwen) | ✅ | | ✅ 12 voices | ✅ Whisper | | | ✅ with limits |
 | **Vercel AI Gateway** (`gateway`) — hundreds of models, one key | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ with prices |
-| **Google Gemini** (`google`) | ✅ | ✅ | ✅ 30 voices | ✅ | ✅ | ✅ | ✅ |
+| **Google Gemini** (`google`) — Gemini Live realtime voice too | ✅ | ✅ | ✅ 30 voices | ✅ | ✅ | ✅ | ✅ |
+| **xAI** (`xai`) — Grok | ✅ | ✅ | | | | | ✅ |
+| **DeepSeek** (`deepseek`) — chat and reasoner, account balance | ✅ | | | | | | ✅ |
+| **Mistral** (`mistral`) — document OCR too | ✅ | | | ✅ Voxtral | | ✅ | ✅ |
+| **Together AI** (`together`) — open models, reranking | ✅ | ✅ | | | | ✅ | ✅ |
+| **Fireworks AI** (`fireworks`) / **Cerebras** (`cerebras`) — fast open models | ✅ | | | | | ✅ Fireworks | ✅ |
+| **Perplexity** (`perplexity`) — answers with web search and citations | ✅ | | | | | | ✅ |
+| **Cohere** (`cohere`) / **Voyage AI** (`voyage`) — embeddings and reranking | ✅ Cohere | | | | | ✅ | ✅ |
+| **Azure OpenAI** (`azure`) — your deployments | ✅ | ✅ | ✅ | ✅ | | ✅ | |
+| **Amazon Bedrock** (`bedrock`) — Converse API, API key or IAM keys | ✅ | | | | | ✅ | ✅ |
+| **Vertex AI** (`vertex`) — Gemini on Google Cloud | ✅ | ✅ | | ✅ | | | ✅ |
 | **OpenRouter** (`openrouter`) — free models too | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ with prices |
 | **OpenCode Zen** (`opencode`) — GPT, Claude, Gemini, GLM, Kimi… pay as you go | ✅ | | | | | | ✅ with prices |
 | **LM Studio** (`lmstudio`) — local, private, free | ✅ | | | | | ✅ | ✅ loaded/unloaded |
+| **Ollama** (`ollama`) — local, private, free | ✅ | | | | | ✅ | ✅ |
 | **ElevenLabs** (`elevenlabs`) | | | ✅ + streaming | ✅ Scribe | | | ✅ voices with previews |
+| **Deepgram** (`deepgram`) / **Cartesia** (`cartesia`) / **AssemblyAI** (`assemblyai`) | | | ✅ Aura, Sonic | ✅ Nova, Ink, Universal | | | ✅ voices |
+| **fal** (`fal`) / **Replicate** (`replicate`) — open image and video models | | ✅ + masks | | ✅ fal | ✅ | | |
 | **Addis AI** (`addis`) — Amharic, Afaan Oromo, Tigrinya | ✅ | | ✅ | ✅ | | | ✅ voices |
 | **This device** (`device`) — offline, free | | | ✅ | ✅ live | | | ✅ voices |
 | **Cloudflare Workers AI** (`workersai`) — open models on Cloudflare | ✅ | | | | | ✅ | ✅ |
-| **Any OpenAI-compatible API** (Ollama, Together, xAI, vLLM…) | ✅ | ✅ | ✅ | ✅ | | ✅ | ✅ |
+| **Any OpenAI-compatible API** (vLLM, llama.cpp, your own…) | ✅ | ✅ | ✅ | ✅ | | ✅ | ✅ |
 
 Plus:
 
@@ -26,6 +39,7 @@ Plus:
 - **[models.dev](https://models.dev)** metadata for every model (prices, context, modalities, release dates, logos).
 - Ready-made **widgets**: chat screen, model picker, voice picker with previews, API key settings (providers and toolkits), dictation button, tool approval and question dialogs, a live browser view, and **[ExtensionsView](#search-and-management-ui)** for searching and managing skills and MCP servers.
 - A client for **Vercel AI SDK backends** (`useChat` for Flutter).
+- **[Production plumbing](#production)**: automatic retries with backoff, a **[proxy mode](#keep-keys-on-your-server-proxy)** that keeps keys on your server, **[middleware](#middleware-logging-usage-caching)** for logging, spend tracking and caching, **[reranking](#reranking)**, **[live voice](#live-voice-realtime)**, **[image inpainting](#images)**, and **[files and batches](#files-and-batches)**.
 
 The API follows the [Vercel AI SDK](https://ai-sdk.dev): `generateText`, `streamText`, tools with multi-step loops, `generateObject`, `generateImage`, `generateSpeech`, `transcribe`, `embed`.
 
@@ -73,7 +87,7 @@ Only needed if you use dictation or the device voice. The on-device sandbox and 
 ```dart
 import 'package:omni_ai/omni_ai.dart';
 
-final ai = OmniAI(googleKey: 'AIza...');           // or openAIKey:, anthropicKey:, groqKey:, gatewayKey:, openRouterKey:, ...
+final ai = OmniAI(googleKey: 'AIza...');           // or openAIKey:, anthropicKey:, groqKey:, xaiKey:, deepSeekKey:, mistralKey:, ...
 
 final answer = await ai.ask('Why is the sky blue?');
 print(answer);
@@ -138,7 +152,17 @@ await ai.setApiKey('exa', '...');                  // toolkits too: exa, e2b, co
 final problem = await ai.verifyKey('exa');         // null = works
 ```
 
-Money left on an account (Vercel AI Gateway and OpenRouter):
+Azure, Bedrock and Vertex also need a place: the resource endpoint, the region, or the project (empty for Vertex express mode). Pass it in code or set it like a key; `ApiKeySettings` shows a field for it.
+
+```dart
+final ai = OmniAI(azureKey: '...', azureEndpoint: 'https://my-res.openai.azure.com', bedrockKey: 'ABSK...', bedrockRegion: 'eu-central-1');
+await ai.setEndpoint('vertex', 'my-project/us-central1');
+await ai.setApiKey('ollama', 'http://192.168.1.20:11434');   // local servers take their address as the "key"
+```
+
+Bedrock takes a Bedrock API key, or IAM keys as `ACCESS_KEY_ID:SECRET[:SESSION_TOKEN]` (requests are then signed with SigV4).
+
+Money left on an account (Vercel AI Gateway, OpenRouter and DeepSeek):
 
 ```dart
 final c = await ai.credits('openrouter');          // ProviderCredits
@@ -154,9 +178,9 @@ Drop-in settings section (a field per provider and toolkit, show/hide, check but
 ListView(children: [ApiKeySettings(ai: ai, onOpenUrl: (url) => launchUrlString(url))]);
 ```
 
-> **Security:** a key inside a shipped app can be extracted. For apps you publish, keep keys on your server — e.g. build your backend with the Vercel AI SDK and talk to it with [`UiMessageStreamClient`](#vercel-ai-sdk-backends-usechat-for-flutter) — or let each user bring their own key.
+> **Security:** a key inside a shipped app can be extracted. For apps you publish, use [proxy mode](#keep-keys-on-your-server-proxy) so keys stay on your server, talk to your own AI SDK backend with [`UiMessageStreamClient`](#vercel-ai-sdk-backends-usechat-for-flutter), or let each user bring their own key.
 
-Where to get keys: [OpenAI](https://platform.openai.com/api-keys) · [Anthropic](https://platform.claude.com/settings/keys) · [Groq](https://console.groq.com/keys) · [Vercel AI Gateway](https://vercel.com/ai-gateway) · [Google AI Studio](https://aistudio.google.com/apikey) · [OpenRouter](https://openrouter.ai/settings/keys) · [OpenCode Zen](https://opencode.ai/console) · [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) · [Addis AI](https://platform.addisassistant.com) · [Exa](https://dashboard.exa.ai/api-keys) · [E2B](https://e2b.dev/dashboard?tab=keys) · [Composio](https://platform.composio.dev) · [Cloudflare](https://dash.cloudflare.com/profile/api-tokens) · [TypeSafe Jev](https://console.typesafe.ai) · [Vapi](https://dashboard.vapi.ai/org/api-keys). LM Studio, memory, skill installation, and public catalog search need no key. Individual MCP servers may require credentials supplied through headers or environment values.
+Where to get keys: [OpenAI](https://platform.openai.com/api-keys) · [Anthropic](https://platform.claude.com/settings/keys) · [Groq](https://console.groq.com/keys) · [Vercel AI Gateway](https://vercel.com/ai-gateway) · [Google AI Studio](https://aistudio.google.com/apikey) · [OpenRouter](https://openrouter.ai/settings/keys) · [OpenCode Zen](https://opencode.ai/console) · [xAI](https://console.x.ai) · [DeepSeek](https://platform.deepseek.com/api_keys) · [Mistral](https://console.mistral.ai/api-keys) · [Together](https://api.together.ai/settings/api-keys) · [Fireworks](https://fireworks.ai/account/api-keys) · [Cerebras](https://cloud.cerebras.ai) · [Perplexity](https://www.perplexity.ai/account/api/keys) · [Cohere](https://dashboard.cohere.com/api-keys) · [Voyage](https://dashboard.voyageai.com/organization/api-keys) · [Azure](https://portal.azure.com) · [Bedrock](https://console.aws.amazon.com/bedrock/home#/api-keys) · [Vertex](https://console.cloud.google.com/vertex-ai/studio/settings/api-keys) · [Deepgram](https://console.deepgram.com) · [AssemblyAI](https://www.assemblyai.com/dashboard/api-keys) · [Cartesia](https://play.cartesia.ai/keys) · [fal](https://fal.ai/dashboard/keys) · [Replicate](https://replicate.com/account/api-tokens) · [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) · [Addis AI](https://platform.addisassistant.com) · [Exa](https://dashboard.exa.ai/api-keys) · [E2B](https://e2b.dev/dashboard?tab=keys) · [Composio](https://platform.composio.dev) · [Cloudflare](https://dash.cloudflare.com/profile/api-tokens) · [TypeSafe Jev](https://console.typesafe.ai) · [Vapi](https://dashboard.vapi.ai/org/api-keys). LM Studio, Ollama, memory, skill installation, and public catalog search need no key. Individual MCP servers may require credentials supplied through headers or environment values.
 
 ## Text
 
@@ -660,7 +684,12 @@ Image.memory(r.image.bytes);
 
 // Edit, or use references
 await ai.generateImage(prompt: 'Make it night time', referenceImages: [photoBytes]);
+
+// Inpainting: repaint only the transparent pixels of the mask
+final sky = await ai.editImage(image: photoBytes, mask: maskPng, prompt: 'A sunset sky', model: 'openai:gpt-image-1');
 ```
+
+Masks work with OpenAI (`gpt-image-*`, `dall-e-2`, also on Azure), fal and Replicate models that take one.
 
 Chat models can also draw mid-conversation: `ai.streamText(..., outputImages: true)` emits `FileOutput` parts.
 
@@ -781,6 +810,49 @@ print(cosineSimilarity(a, b));                      // 0.8…
 final many = await ai.embedMany(documents, model: 'google:gemini-embedding-001');
 ```
 
+## Reranking
+
+After a vector search, put the best matches first (Cohere, Voyage or Together):
+
+```dart
+final r = await ai.rerank('How do I reset my password?', faqs, model: 'cohere:rerank-v3.5', topN: 3);
+print(r.documents.first);                          // or r.items: index, score, document
+```
+
+With no `model`, the first of Cohere and Voyage with a key is used.
+
+## Live voice (realtime)
+
+Speech in, speech out, with tools, over OpenAI's Realtime API or Gemini Live:
+
+```dart
+final voice = ai.realtimeVoice('openai:gpt-realtime',          // or 'google:gemini-live-2.5-flash-preview'
+    config: RealtimeConfig(instructions: 'You are a friendly barista.', voice: 'marin', tools: [orderTool]));
+await voice.start();                                // microphone on; answers play as they arrive
+// ListenableBuilder(listenable: voice, …): voice.state, voice.lines, voice.level
+await voice.stop();
+```
+
+For your own audio pipeline, `ai.realtime(model: …)` returns the session: `sendAudio` 16-bit PCM, `sendText`, `interrupt`, and `events` (`RealtimeAudio`, `RealtimeTranscript`, `RealtimeToolCall`, `RealtimeTurnDone`…). Realtime models are listed as `ModelType.realtime`. Sessions connect straight to the provider, so they need a key in the app (not proxy mode).
+
+## Files and batches
+
+Upload a big file once and send it by id, instead of inline with every request:
+
+```dart
+final f = await ai.anthropic.files.upload(pdfBytes, filename: 'report.pdf');   // or ai.openAI.files
+await ai.ask('Summarize this', model: 'anthropic:claude-sonnet-5-5', files: [FilePart.uploaded(f)]);
+```
+
+Batches run many requests at about half price, finished within a day:
+
+```dart
+final job = await ai.anthropic.batches.create([           // or ai.openAI.batches
+  for (final (i, q) in questions.indexed) BatchRequest.prompt('q$i', modelId: 'claude-haiku-5-5', prompt: q),
+]);
+final results = await ai.anthropic.batches.wait(job.id);  // polls; results(id) once done
+```
+
 ## Models, prices and pickers
 
 ```dart
@@ -811,6 +883,13 @@ final ai = OmniAI(lmStudioUrl: '192.168.1.20:1234');      // or ai.setApiKey('lm
 print(await ai.lmStudio.isReachable());
 final models = await ai.listModels(provider: 'lmstudio'); // shows which are loaded
 await ai.ask('Hello', model: 'lmstudio:qwen/qwen3-8b');
+```
+
+## Ollama (local models)
+
+```dart
+final ai = OmniAI(ollamaUrl: 'http://192.168.1.20:11434');  // default http://localhost:11434
+await ai.ask('Hello', model: 'ollama:llama3.2');
 ```
 
 ## OpenAI and Anthropic
@@ -889,13 +968,26 @@ await ai.speak('Hello there!', model: 'groq:canopylabs/orpheus-v1-english', voic
 
 ## More providers
 
-Anything that speaks the OpenAI Chat Completions API:
+```dart
+await ai.ask('Hi', model: 'xai:grok-4');
+await ai.generateText(prompt: 'Hi', model: 'deepseek:deepseek-chat', reasoning: ReasoningEffort.high);  // uses deepseek-reasoner
+await ai.ask('Latest Flutter release?', model: 'perplexity:sonar');                       // sources stream as SourceOutput
+final pages = await ai.mistral.ocr(pdfBytes);                                             // markdown per page
+await ai.ask('Hi', model: 'bedrock:amazon.nova-pro-v1:0');
+final words = await ai.transcribe(audio: bytes, model: 'deepgram:nova-3');                // speakers in .segments
+await ai.speak('Hello!', model: 'cartesia:sonic-2');
+final video = await ai.generateVideo(prompt: 'A koi pond', model: 'fal:fal-ai/veo3/fast');
+```
+
+- **xAI**: Grok 3 Mini takes `reasoning:`; Grok 4 always reasons.
+- **DeepSeek**: thinking streams as `ReasoningDelta` and goes back with each turn as DeepSeek requires.
+- **fal** and **Replicate**: any model on them, by its id; `ai.fal.run(...)` / `ai.replicate.run(...)` for raw input and output.
+
+Anything else that speaks the OpenAI Chat Completions API:
 
 ```dart
-ai.register(OpenAICompatibleProvider(id: 'xai',    name: 'xAI',    baseUrl: 'https://api.x.ai/v1', apiKey: '...'));
-ai.register(OpenAICompatibleProvider(id: 'ollama', name: 'Ollama', baseUrl: 'http://localhost:11434/v1'));
-
-await ai.ask('Hi', model: 'xai:grok-4');
+ai.register(OpenAICompatibleProvider(id: 'vllm', name: 'vLLM', baseUrl: 'http://10.0.0.5:8000/v1'));
+await ai.ask('Hi', model: 'vllm:qwen3-32b');
 ```
 
 Or subclass `AiProvider` for a different API.
@@ -911,6 +1003,47 @@ await for (final message in client.send([UiMessage.user('Hi')], onData: (part) =
   setState(() => reply = message);                  // text, reasoning, tool parts with state, sources, files, data-* parts
 }
 ```
+
+## Production
+
+### Retries
+
+Rate limits (429), overloads (529), server errors (5xx) and dropped connections are retried twice with backoff and jitter. A `Retry-After` from the provider wins. Streams retry only before their first byte, so no text is sent twice.
+
+```dart
+final ai = OmniAI(retry: const RetryPolicy(maxRetries: 4, maxDelay: Duration(seconds: 30)));
+AiHttp.defaultRetry = RetryPolicy.none;              // or fail at once
+AiHttp.observers.add((e) => debugPrint('$e'));       // every HTTP attempt: status, time, retries
+```
+
+### Keep keys on your server (proxy)
+
+Ship the app with no provider keys. Every request goes to your server with the user's session instead; the server checks it, adds the real key and forwards it:
+
+```dart
+final ai = OmniAI(proxy: AiProxy(
+  Uri.parse('https://api.example.com/ai'),
+  headers: () async => {'Authorization': 'Bearer ${await auth.idToken()}'},
+  providers: {'openai', 'anthropic'},                // the ones your server serves; null = all
+));
+await ai.ask('Hi', model: 'openai:gpt-6-luna');      // no OpenAI key in the app
+```
+
+`https://api.openai.com/v1/responses` goes to `https://api.example.com/ai/api.openai.com/v1/responses`, without key headers. Streaming works. [`example/proxy/server.dart`](example/proxy/server.dart) is a ready server (plain `dart:io`, about 150 lines); replace its `checkUser` with your sign-in check. Keys a user types in the app still go direct.
+
+### Middleware: logging, usage, caching
+
+```dart
+ai.middleware.addAll([ai.usage, LoggingMiddleware(), CacheMiddleware(ttl: Duration(minutes: 10))]);
+
+await ai.ask('Hi');
+print(ai.usage.total);                               // tokens across every call and provider
+print(ai.usage.cost);                                // USD, reported or from catalog prices
+print(ai.usage.byModel);
+ai.usage.onCall = (c) => analytics.log(c.provider, c.modelId, c.usage, c.duration);
+```
+
+Also `DefaultSettingsMiddleware` (temperature, max tokens, reasoning for every call) and `ThinkTagMiddleware`. Write your own by overriding `transformRequest` or `wrapStream`. One model only: `wrapLanguageModel(model, [...])`.
 
 ## Errors, usage and cost
 

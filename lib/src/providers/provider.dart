@@ -3,6 +3,7 @@ import '../catalog/model_info.dart';
 import '../core/cancel.dart';
 import '../core/errors.dart';
 import '../core/models.dart';
+import '../core/realtime.dart';
 
 /// A service that runs models: Vercel AI Gateway, Google, ElevenLabs…
 ///
@@ -44,6 +45,8 @@ abstract class AiProvider implements KeyedService {
   TranscriptionModel transcriptionModel(String modelId) => throw _unsupported('transcription');
   VideoModel videoModel(String modelId) => throw _unsupported('video generation');
   EmbeddingModel embeddingModel(String modelId) => throw _unsupported('embeddings');
+  RerankModel rerankModel(String modelId) => throw _unsupported('reranking');
+  RealtimeModel realtimeModel(String modelId) => throw _unsupported('realtime voice');
 
   /// Every model this provider offers (or has loaded, for local servers).
   Future<List<ModelInfo>> listModels({CancelToken? cancelToken});
@@ -63,6 +66,26 @@ abstract class AiProvider implements KeyedService {
 
   @override
   String toString() => '$name ($id)';
+}
+
+/// A provider whose API key can be set and saved by `OmniAI.setApiKey`.
+abstract interface class HasApiKey {
+  String? get apiKey;
+  set apiKey(String? value);
+}
+
+/// A provider that needs an address or place besides (or instead of) a key:
+/// a server URL (Ollama, Azure), a region (Bedrock) or a project (Vertex).
+/// `OmniAI.setEndpoint` sets and saves it.
+abstract interface class HasEndpoint {
+  String get endpoint;
+  set endpoint(String value);
+
+  /// What to call the field on a settings screen: "Server", "Region"…
+  String get endpointLabel;
+
+  /// An example value for the field.
+  String get endpointHint;
 }
 
 /// Splits `gateway:openai/gpt-5` into provider and model. Ids without a

@@ -14,6 +14,7 @@ Future<ImageResult> generateImage({
   String? aspectRatio,
   int? seed,
   List<Uint8List> referenceImages = const [],
+  Uint8List? mask,
   Map<String, dynamic> providerOptions = const {},
   CancelToken? cancelToken,
 }) =>
@@ -25,6 +26,7 @@ Future<ImageResult> generateImage({
         aspectRatio: aspectRatio,
         seed: seed,
         referenceImages: referenceImages,
+        mask: mask,
         providerOptions: providerOptions,
       ),
       cancelToken: cancelToken,

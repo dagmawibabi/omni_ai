@@ -56,6 +56,40 @@ class LanguageModelRequest {
   /// `{'providerOptions': {'gateway': {'order': ['vertex']}}}`.
   final Map<String, dynamic> providerOptions;
   final Map<String, String> headers;
+
+  /// This request with some fields changed (for middleware).
+  LanguageModelRequest copyWith({
+    List<Message>? messages,
+    List<Tool>? tools,
+    ToolChoice? toolChoice,
+    double? temperature,
+    double? topP,
+    int? topK,
+    int? maxOutputTokens,
+    List<String>? stopSequences,
+    int? seed,
+    ReasoningEffort? reasoning,
+    ResponseFormat? responseFormat,
+    bool? outputImages,
+    Map<String, dynamic>? providerOptions,
+    Map<String, String>? headers,
+  }) =>
+      LanguageModelRequest(
+        messages: messages ?? this.messages,
+        tools: tools ?? this.tools,
+        toolChoice: toolChoice ?? this.toolChoice,
+        temperature: temperature ?? this.temperature,
+        topP: topP ?? this.topP,
+        topK: topK ?? this.topK,
+        maxOutputTokens: maxOutputTokens ?? this.maxOutputTokens,
+        stopSequences: stopSequences ?? this.stopSequences,
+        seed: seed ?? this.seed,
+        reasoning: reasoning ?? this.reasoning,
+        responseFormat: responseFormat ?? this.responseFormat,
+        outputImages: outputImages ?? this.outputImages,
+        providerOptions: providerOptions ?? this.providerOptions,
+        headers: headers ?? this.headers,
+      );
 }
 
 /// Something every model has.
@@ -83,6 +117,7 @@ class ImageRequest {
     this.aspectRatio,
     this.seed,
     this.referenceImages = const [],
+    this.mask,
     this.providerOptions = const {},
   });
   final String prompt;
@@ -97,6 +132,10 @@ class ImageRequest {
 
   /// Images to edit or take style from, for models that accept them.
   final List<Uint8List> referenceImages;
+
+  /// For editing: a PNG the size of the first reference image whose
+  /// transparent pixels mark what to repaint (inpainting).
+  final Uint8List? mask;
   final Map<String, dynamic> providerOptions;
 }
 
@@ -257,4 +296,36 @@ class EmbeddingResult {
 
 abstract interface class EmbeddingModel implements AiModel {
   Future<EmbeddingResult> embed(List<String> values, {int? dimensions, CancelToken? cancelToken});
+}
+
+/// One document's place after reranking.
+class RerankItem {
+  const RerankItem({required this.index, required this.score, required this.document});
+
+  /// Its position in the list you sent.
+  final int index;
+
+  /// Relevance, higher is better (0–1 for most providers).
+  final double score;
+  final String document;
+
+  @override
+  String toString() => 'RerankItem(#$index, ${score.toStringAsFixed(3)})';
+}
+
+class RerankResult {
+  const RerankResult(this.items, {this.usage = const Usage()});
+
+  /// Most relevant first.
+  final List<RerankItem> items;
+  final Usage usage;
+
+  /// The documents, most relevant first.
+  List<String> get documents => [for (final i in items) i.document];
+}
+
+/// Orders documents by how well they answer a query (Cohere, Together,
+/// Voyage…). Use it after a vector search to keep the best few.
+abstract interface class RerankModel implements AiModel {
+  Future<RerankResult> rerank(String query, List<String> documents, {int? topN, CancelToken? cancelToken});
 }

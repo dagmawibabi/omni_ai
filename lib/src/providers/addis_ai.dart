@@ -21,11 +21,12 @@ import 'provider.dart';
 /// Chat model id: `addis-chat` (the language is set with [language]).
 /// Speech: pass an Addis voice id from [listVoices]. For many clips at half
 /// the price, see [batches].
-class AddisAiProvider extends AiProvider {
+class AddisAiProvider extends AiProvider implements HasApiKey {
   AddisAiProvider({this.apiKey, this.language = 'am', http.Client? httpClient}) : net = AiHttp(provider: 'Addis AI', client: httpClient);
 
   static const baseUrl = 'https://api.addisassistant.com';
 
+  @override
   String? apiKey;
 
   /// Reply language: `am` (Amharic), `om` (Afaan Oromo) or `ti` (Tigrinya, voices).

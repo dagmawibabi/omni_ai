@@ -14,18 +14,21 @@ import '../core/tools.dart';
 import '../core/usage.dart';
 import 'openai_compatible.dart' show ChatTranscriptionModel, downloadFile;
 import 'provider.dart';
+import 'realtime_models.dart';
+import '../core/realtime.dart';
 
 /// Google AI Studio (Gemini API), called natively.
 ///
 /// Model ids: `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-3.1-flash-image`,
 /// `gemini-3.8-flash-tts`, `gemini-omni-1.1-flash` (video),
 /// `gemini-embedding-001`. Get a key at https://aistudio.google.com/apikey.
-class GoogleProvider extends AiProvider {
+class GoogleProvider extends AiProvider implements HasApiKey {
   GoogleProvider({this.apiKey, this.baseUrl = 'https://generativelanguage.googleapis.com/v1beta', http.Client? httpClient})
       : net = AiHttp(provider: 'Google AI', client: httpClient);
 
+  @override
   String? apiKey;
-  final String baseUrl;
+  String baseUrl;
   final AiHttp net;
 
   @override
@@ -47,6 +50,7 @@ class GoogleProvider extends AiProvider {
         ModelType.speech,
         ModelType.transcription,
         ModelType.video,
+        ModelType.realtime,
         ModelType.embedding,
       };
 
@@ -89,6 +93,9 @@ class GoogleProvider extends AiProvider {
   EmbeddingModel embeddingModel(String modelId) => _GeminiEmbedding(this, bare(modelId));
 
   @override
+  RealtimeModel realtimeModel(String modelId) => GeminiLiveModel(this, bare(modelId));
+
+  @override
   Future<List<ModelInfo>> listModels({CancelToken? cancelToken}) async {
     final out = <ModelInfo>[];
     String? page;
@@ -108,6 +115,7 @@ class GoogleProvider extends AiProvider {
           else if (mid.contains('omni') || mid.contains('veo'))
             ModelType.video
           else if (methods.contains('generateContent')) ...{ModelType.text, ModelType.transcription},
+          if (methods.contains('bidiGenerateContent')) ModelType.realtime,
         };
         if (types.isEmpty || mid.contains('aqa')) continue;
         out.add(ModelInfo(

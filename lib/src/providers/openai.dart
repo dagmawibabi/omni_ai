@@ -1,11 +1,14 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show MediaType;
 
 import '../catalog/model_info.dart';
 import '../core/cancel.dart';
 import '../core/errors.dart';
 import '../core/http.dart';
+import '../core/jobs.dart';
 import '../core/media.dart';
 import '../core/messages.dart';
 import '../core/models.dart';
@@ -14,6 +17,8 @@ import '../core/tools.dart';
 import '../core/usage.dart';
 import 'openai_compatible.dart';
 import 'provider.dart';
+import 'realtime_models.dart';
+import '../core/realtime.dart';
 
 /// OpenAI with your own OpenAI API key (`sk-…`).
 ///
@@ -41,10 +46,10 @@ class OpenAIProvider extends OpenAICompatibleProvider {
     this.store = false,
     super.headers,
     super.httpClient,
+    super.id = 'openai',
+    super.name = 'OpenAI',
   }) : super(
-          id: 'openai',
-          name: 'OpenAI',
-          supportedTypes: const {ModelType.text, ModelType.image, ModelType.speech, ModelType.transcription, ModelType.embedding},
+          supportedTypes: const {ModelType.text, ModelType.image, ModelType.speech, ModelType.transcription, ModelType.embedding, ModelType.realtime},
         );
 
   static const defaultBaseUrl = 'https://api.openai.com/v1';
@@ -61,6 +66,15 @@ class OpenAIProvider extends OpenAICompatibleProvider {
   /// Keep responses at OpenAI (`store: true`). Off by default: the whole
   /// conversation is sent each turn, with reasoning carried encrypted.
   bool store;
+
+  @override
+  RealtimeModel realtimeModel(String modelId) => OpenAIRealtimeModel(this, modelId);
+
+  /// Upload files once and send them by id (`FilePart.uploaded`).
+  late final OpenAIFiles files = OpenAIFiles(this);
+
+  /// The Batch API: many Responses requests at half price, within a day.
+  late final OpenAIBatches batches = OpenAIBatches(this);
 
   /// The voices OpenAI's speech models take.
   static const voices = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse', 'marin', 'cedar'];
@@ -138,9 +152,10 @@ class OpenAIProvider extends OpenAICompatibleProvider {
   }
 
   /// What a model id is for, or null for ones this package can't call
-  /// (realtime, moderation, old completions models).
+  /// (moderation, old completions models).
   static ModelType? modelType(String modelId) {
     final id = modelId.toLowerCase();
+    if (id.contains('realtime') && !id.contains('transcribe')) return ModelType.realtime;
     if (RegExp(r'realtime|moderation|babbage|davinci|-live|^gpt-live|translate|search-api|computer-use').hasMatch(id)) return null;
     if (id.contains('embedding')) return ModelType.embedding;
     if (id.startsWith('gpt-image') || id.startsWith('dall-e') || id.startsWith('chatgpt-image')) return ModelType.image;
@@ -321,6 +336,7 @@ class OpenAIProvider extends OpenAICompatibleProvider {
 
   /// A file as an `input_image` or `input_file` item.
   Map<String, dynamic> inputFile(FilePart p) {
+    if (p.fileId != null) return {'type': p.isImage ? 'input_image' : 'input_file', 'file_id': p.fileId};
     if (p.isImage) return {'type': 'input_image', 'image_url': p.dataUrl, 'detail': 'auto'};
     if (p.isAudio) {
       throw UnsupportedFeatureException('The Responses API takes no audio here; it is sent through Chat Completions.', provider: id);
@@ -700,6 +716,7 @@ class OpenAIImagesModel implements ImageModel {
           for (var i = 0; i < r.referenceImages.length; i++)
             http.MultipartFile.fromBytes(_gptImage ? 'image[]' : 'image', r.referenceImages[i],
                 filename: 'image$i.${GeneratedFile.extensionFor(sniffMediaType(r.referenceImages[i], fallback: 'image/png'))}'),
+          if (r.mask != null) http.MultipartFile.fromBytes('mask', r.mask!, filename: 'mask.png'),
         ],
         timeout: const Duration(minutes: 5),
         cancelToken: cancelToken,
@@ -731,5 +748,147 @@ class OpenAIImagesModel implements ImageModel {
     if (images.isEmpty) throw AiException('OpenAI returned no image.', provider: p.id);
     final revised = j is Map ? ((j['data'] as List?)?.whereType<Map>().firstOrNull?['revised_prompt'] as String?) : null;
     return ImageResult(images, text: revised, usage: Usage.fromJson(j is Map ? j['usage'] : null));
+  }
+}
+
+/// OpenAI's Files API.
+class OpenAIFiles implements ProviderFiles {
+  OpenAIFiles(this.p);
+  final OpenAIProvider p;
+
+  /// Uploads [bytes]. [purpose] is `user_data` for files sent in requests,
+  /// `batch` for batch input.
+  @override
+  Future<ProviderFile> upload(Uint8List bytes,
+      {required String filename, String? mediaType, String purpose = 'user_data', CancelToken? cancelToken}) async {
+    final type = mediaType ?? sniffMediaType(bytes, fallback: 'application/octet-stream');
+    final j = p.net.json(await p.net.multipart(
+      Uri.parse('${p.baseUrl}/files'),
+      headers: p.authHeaders(),
+      fields: {'purpose': purpose},
+      files: [http.MultipartFile.fromBytes('file', bytes, filename: filename, contentType: MediaType.parse(type))],
+      timeout: const Duration(minutes: 5),
+      cancelToken: cancelToken,
+    )) as Map;
+    return ProviderFile.fromJson(p.id, {'mime_type': type, ...j});
+  }
+
+  @override
+  Future<List<ProviderFile>> list({CancelToken? cancelToken}) async {
+    final j = p.net.json(await p.net.get(Uri.parse('${p.baseUrl}/files?limit=10000'), headers: p.authHeaders(), cancelToken: cancelToken)) as Map;
+    return [for (final f in (j['data'] as List? ?? const []).whereType<Map>()) ProviderFile.fromJson(p.id, f)];
+  }
+
+  @override
+  Future<void> delete(String id, {CancelToken? cancelToken}) async {
+    p.net.ensureOk(await p.net.delete(Uri.parse('${p.baseUrl}/files/$id'), headers: p.authHeaders(), cancelToken: cancelToken));
+  }
+
+  /// A file's contents.
+  Future<Uint8List> content(String id, {CancelToken? cancelToken}) async {
+    final r = await p.net.get(Uri.parse('${p.baseUrl}/files/$id/content'),
+        headers: p.authHeaders(), timeout: const Duration(minutes: 5), cancelToken: cancelToken);
+    p.net.ensureOk(r);
+    return r.bodyBytes;
+  }
+}
+
+/// OpenAI's Batch API over the Responses endpoint.
+///
+/// ```dart
+/// final job = await ai.openAI.batches.create([
+///   BatchRequest.prompt('q1', modelId: 'gpt-6-luna', prompt: 'Capital of France?'),
+/// ]);
+/// final results = await ai.openAI.batches.wait(job.id);
+/// ```
+class OpenAIBatches extends ProviderBatches {
+  OpenAIBatches(this.p);
+  final OpenAIProvider p;
+
+  @override
+  Future<BatchJob> create(List<BatchRequest> requests, {CancelToken? cancelToken}) async {
+    final lines = [
+      for (final r in requests)
+        jsonEncode({
+          'custom_id': r.customId,
+          'method': 'POST',
+          'url': '/v1/responses',
+          'body': Map<String, dynamic>.of(p.responsesBody(r.modelId, r.request))
+            ..remove('stream')
+            ..remove('stream_options'),
+        }),
+    ];
+    final file = await p.files.upload(Uint8List.fromList(utf8.encode('${lines.join('\n')}\n')),
+        filename: 'batch.jsonl', mediaType: 'application/jsonl', purpose: 'batch', cancelToken: cancelToken);
+    final j = p.net.json(await p.net.post(Uri.parse('${p.baseUrl}/batches'),
+        headers: p.authHeaders(),
+        json: {'input_file_id': file.id, 'endpoint': '/v1/responses', 'completion_window': '24h'},
+        cancelToken: cancelToken));
+    return job(j as Map);
+  }
+
+  @override
+  Future<BatchJob> get(String id, {CancelToken? cancelToken}) async =>
+      job(p.net.json(await p.net.get(Uri.parse('${p.baseUrl}/batches/$id'), headers: p.authHeaders(), cancelToken: cancelToken)) as Map);
+
+  @override
+  Future<BatchJob> cancel(String id, {CancelToken? cancelToken}) async =>
+      job(p.net.json(await p.net.post(Uri.parse('${p.baseUrl}/batches/$id/cancel'), headers: p.authHeaders(), cancelToken: cancelToken)) as Map);
+
+  @override
+  Future<List<BatchResult>> results(String id, {CancelToken? cancelToken}) async {
+    final b = await get(id, cancelToken: cancelToken);
+    final out = <BatchResult>[];
+    for (final key in const ['output_file_id', 'error_file_id']) {
+      final fid = b.raw[key];
+      if (fid is! String) continue;
+      final text = utf8.decode(await p.files.content(fid, cancelToken: cancelToken));
+      for (final line in const LineSplitter().convert(text)) {
+        if (line.trim().isNotEmpty) out.add(result(jsonDecode(line) as Map));
+      }
+    }
+    return out;
+  }
+
+  static BatchResult result(Map j) {
+    final res = (j['response'] as Map?) ?? const {};
+    final body = (res['body'] as Map?) ?? const {};
+    final err = j['error'] ?? body['error'];
+    final status = (res['status_code'] as num?)?.toInt() ?? 0;
+    if (err != null || status >= 400) {
+      return BatchResult(
+          customId: '${j['custom_id']}', error: err is Map ? '${err['message'] ?? err}' : '${err ?? 'HTTP $status'}', raw: Map<String, dynamic>.from(j));
+    }
+    final text = [
+      for (final item in (body['output'] as List? ?? const []).whereType<Map>())
+        if (item['type'] == 'message')
+          for (final c in (item['content'] as List? ?? const []).whereType<Map>())
+            if (c['type'] == 'output_text') '${c['text']}',
+    ].join();
+    return BatchResult(customId: '${j['custom_id']}', text: text, usage: Usage.fromJson(body['usage']), raw: Map<String, dynamic>.from(j));
+  }
+
+  BatchJob job(Map j) {
+    final c = (j['request_counts'] as Map?) ?? const {};
+    int n(Object? v) => (v as num?)?.toInt() ?? 0;
+    final status = switch ('${j['status']}') {
+      'validating' || 'in_progress' || 'finalizing' => BatchStatus.running,
+      'cancelling' => BatchStatus.canceling,
+      'completed' => BatchStatus.done,
+      'expired' => BatchStatus.expired,
+      'cancelled' => BatchStatus.canceled,
+      _ => BatchStatus.failed,
+    };
+    final created = j['created_at'];
+    return BatchJob(
+      id: '${j['id']}',
+      provider: p.id,
+      status: status,
+      total: n(c['total']),
+      succeeded: n(c['completed']),
+      failed: n(c['failed']),
+      createdAt: created is num ? DateTime.fromMillisecondsSinceEpoch(created.toInt() * 1000, isUtc: true) : null,
+      raw: Map<String, dynamic>.from(j),
+    );
   }
 }

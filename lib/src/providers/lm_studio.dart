@@ -3,13 +3,14 @@ import '../core/cancel.dart';
 import '../core/errors.dart';
 import '../core/usage.dart';
 import 'openai_compatible.dart';
+import 'provider.dart';
 
 /// LM Studio running on this computer or another on your network.
 ///
 /// In LM Studio: Developer → Start server, and turn on "Serve on Local
 /// Network" to reach it from a phone. Address like `192.168.1.20:1234`.
 /// Model ids are what LM Studio shows, e.g. `qwen/qwen3-8b`.
-class LmStudioProvider extends OpenAICompatibleProvider {
+class LmStudioProvider extends OpenAICompatibleProvider implements HasEndpoint {
   LmStudioProvider({String serverUrl = 'http://localhost:1234', super.apiKey, super.httpClient})
       : _server = normalizeUrl(serverUrl),
         super(
@@ -22,6 +23,15 @@ class LmStudioProvider extends OpenAICompatibleProvider {
   String _server;
 
   /// `http://host:port`, without `/v1`.
+  @override
+  String get endpoint => serverUrl;
+  @override
+  set endpoint(String value) => serverUrl = value;
+  @override
+  String get endpointLabel => 'Server';
+  @override
+  String get endpointHint => 'http://localhost:1234';
+
   String get serverUrl => _server;
   set serverUrl(String url) {
     _server = normalizeUrl(url);

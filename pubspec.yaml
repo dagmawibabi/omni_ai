@@ -1,9 +1,9 @@
 name: omni_ai
 description: >-
-  One Flutter API for every AI provider: OpenAI, Anthropic, Groq, Gemini,
-  Vercel AI Gateway, OpenRouter and more. Stream text, call tools, build agents, and generate images, speech
+  One Flutter API for every AI provider: OpenAI, Anthropic, Gemini, Groq,
+  xAI, DeepSeek, Mistral, Bedrock, Azure, Ollama and more. Stream text, call tools, build agents, and generate images, speech
   and video.
-version: 0.11.0
+version: 0.12.0
 homepage: https://github.com/dagmawibabi/omni_ai
 repository: https://github.com/dagmawibabi/omni_ai
 issue_tracker: https://github.com/dagmawibabi/omni_ai/issues
@@ -34,6 +34,7 @@ dependencies:
   webview_flutter: ^4.10.0
   crypto: ^3.0.8
   yaml: ^3.1.3
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:

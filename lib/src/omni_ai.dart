@@ -25,6 +25,29 @@ import 'generate/generate_media.dart' as media;
 import 'generate/generate_object.dart' as obj;
 import 'generate/generate_text.dart' as gen;
 import 'keys/key_store.dart';
+import 'core/http.dart';
+import 'core/middleware.dart';
+import 'core/proxy.dart';
+import 'core/realtime.dart';
+import 'flutter/realtime_voice.dart';
+import 'providers/assemblyai.dart';
+import 'providers/azure.dart';
+import 'providers/bedrock.dart';
+import 'providers/cartesia.dart';
+import 'providers/cerebras.dart';
+import 'providers/cohere.dart';
+import 'providers/deepgram.dart';
+import 'providers/deepseek.dart';
+import 'providers/fal.dart';
+import 'providers/fireworks.dart';
+import 'providers/mistral.dart';
+import 'providers/ollama.dart';
+import 'providers/perplexity.dart';
+import 'providers/replicate.dart';
+import 'providers/together.dart';
+import 'providers/vertex.dart';
+import 'providers/voyage.dart';
+import 'providers/xai.dart';
 import 'providers/addis_ai.dart';
 import 'providers/anthropic.dart';
 import 'providers/elevenlabs.dart';
@@ -60,8 +83,15 @@ import 'toolkits/vapi.dart';
 ///
 /// Model ids are `provider:model`. Providers: `gateway` (Vercel AI
 /// Gateway, the default when there is no prefix), `openai`, `anthropic`,
-/// `groq`, `google`, `openrouter`, `opencode`, `lmstudio`, `elevenlabs`, `addis`,
-/// and any you [register].
+/// `groq`, `google`, `openrouter`, `opencode`, `xai`, `deepseek`, `mistral`,
+/// `together`, `fireworks`, `cerebras`, `perplexity`, `cohere`, `voyage`,
+/// `azure`, `bedrock`, `vertex`, `lmstudio`, `ollama`, `elevenlabs`,
+/// `deepgram`, `assemblyai`, `cartesia`, `fal`, `replicate`, `addis`, and any
+/// you [register].
+///
+/// With [proxy], every request goes through your own server, which adds
+/// the keys, so none ship in the app. Failed requests (429, 5xx, dropped
+/// connections) are retried with backoff; [retry] changes how.
 class OmniAI extends ChangeNotifier {
   OmniAI({
     String? gatewayKey,
@@ -71,9 +101,30 @@ class OmniAI extends ChangeNotifier {
     String? googleKey,
     String? openRouterKey,
     String? openCodeKey,
+    String? xaiKey,
+    String? deepSeekKey,
+    String? mistralKey,
+    String? togetherKey,
+    String? fireworksKey,
+    String? cerebrasKey,
+    String? perplexityKey,
+    String? cohereKey,
+    String? voyageKey,
+    String? azureKey,
+    String? azureEndpoint,
+    String? bedrockKey,
+    String? bedrockRegion,
+    String? vertexKey,
+    String? vertexProject,
     String? elevenLabsKey,
+    String? deepgramKey,
+    String? assemblyAIKey,
+    String? cartesiaKey,
+    String? falKey,
+    String? replicateKey,
     String? addisKey,
     String? lmStudioUrl,
+    String? ollamaUrl,
     String? exaKey,
     String? e2bKey,
     String? composioKey,
@@ -86,27 +137,59 @@ class OmniAI extends ChangeNotifier {
     bool loadSavedKeys = true,
     String? appName,
     String? appUrl,
+    this.proxy,
+    RetryPolicy? retry,
+    List<LanguageModelMiddleware> middleware = const [],
     http.Client? httpClient,
   }) : keyStore = keyStore ?? SecureKeyStore() {
-    gateway = VercelGatewayProvider(apiKey: gatewayKey, appName: appName, appUrl: appUrl, httpClient: httpClient);
-    openAI = OpenAIProvider(apiKey: openAIKey, httpClient: httpClient);
-    anthropic = AnthropicProvider(apiKey: anthropicKey, httpClient: httpClient);
-    groq = GroqProvider(apiKey: groqKey, httpClient: httpClient);
-    google = GoogleProvider(apiKey: googleKey, httpClient: httpClient);
-    openRouter = OpenRouterProvider(apiKey: openRouterKey, appName: appName, appUrl: appUrl, httpClient: httpClient);
-    openCode = OpenCodeProvider(apiKey: openCodeKey, httpClient: httpClient);
+    if (retry != null) AiHttp.defaultRetry = retry;
+    this.middleware.addAll(middleware);
+    final c = proxy == null ? httpClient : proxy!.client(httpClient);
+    gateway = VercelGatewayProvider(apiKey: gatewayKey, appName: appName, appUrl: appUrl, httpClient: c);
+    openAI = OpenAIProvider(apiKey: openAIKey, httpClient: c);
+    anthropic = AnthropicProvider(apiKey: anthropicKey, httpClient: c);
+    groq = GroqProvider(apiKey: groqKey, httpClient: c);
+    google = GoogleProvider(apiKey: googleKey, httpClient: c);
+    openRouter = OpenRouterProvider(apiKey: openRouterKey, appName: appName, appUrl: appUrl, httpClient: c);
+    openCode = OpenCodeProvider(apiKey: openCodeKey, httpClient: c);
+    xai = XaiProvider(apiKey: xaiKey, httpClient: c);
+    deepSeek = DeepSeekProvider(apiKey: deepSeekKey, httpClient: c);
+    mistral = MistralProvider(apiKey: mistralKey, httpClient: c);
+    together = TogetherProvider(apiKey: togetherKey, httpClient: c);
+    fireworks = FireworksProvider(apiKey: fireworksKey, httpClient: c);
+    cerebras = CerebrasProvider(apiKey: cerebrasKey, httpClient: c);
+    perplexity = PerplexityProvider(apiKey: perplexityKey, httpClient: c);
+    cohere = CohereProvider(apiKey: cohereKey, httpClient: c);
+    voyage = VoyageProvider(apiKey: voyageKey, httpClient: c);
+    azure = AzureOpenAIProvider(apiKey: azureKey, endpoint: azureEndpoint ?? '', httpClient: c);
+    bedrock = BedrockProvider(apiKey: bedrockKey, region: bedrockRegion ?? 'us-east-1', httpClient: c);
+    vertex = VertexProvider(apiKey: vertexKey, project: vertexProject ?? '', httpClient: c);
     lmStudio = LmStudioProvider(serverUrl: lmStudioUrl ?? 'http://localhost:1234', httpClient: httpClient);
-    elevenLabs = ElevenLabsProvider(apiKey: elevenLabsKey, httpClient: httpClient);
-    addis = AddisAiProvider(apiKey: addisKey, httpClient: httpClient);
-    for (final p in [gateway, openAI, anthropic, groq, google, openRouter, openCode, lmStudio, elevenLabs, addis]) {
+    ollama = OllamaProvider(serverUrl: ollamaUrl ?? OllamaProvider.defaultServerUrl, httpClient: httpClient);
+    elevenLabs = ElevenLabsProvider(apiKey: elevenLabsKey, httpClient: c);
+    deepgram = DeepgramProvider(apiKey: deepgramKey, httpClient: c);
+    assemblyAI = AssemblyAIProvider(apiKey: assemblyAIKey, httpClient: c);
+    cartesia = CartesiaProvider(apiKey: cartesiaKey, httpClient: c);
+    fal = FalProvider(apiKey: falKey, httpClient: c);
+    replicate = ReplicateProvider(apiKey: replicateKey, httpClient: c);
+    addis = AddisAiProvider(apiKey: addisKey, httpClient: c);
+    for (final p in builtInProviders) {
       _providers[p.id] = p;
     }
-    exa = ExaToolkit(apiKey: exaKey, httpClient: httpClient);
-    e2b = E2BToolkit(apiKey: e2bKey, httpClient: httpClient);
-    composio = ComposioToolkit(apiKey: composioKey, userId: composioUserId, httpClient: httpClient);
-    cloudflare = CloudflareToolkit(token: cloudflareToken, httpClient: httpClient);
-    jev = JevToolkit(apiKey: jevKey, httpClient: httpClient);
-    vapi = VapiToolkit(apiKey: vapiKey, httpClient: httpClient);
+    if (proxy != null) {
+      for (final p in builtInProviders) {
+        if (p is HasApiKey && p.needsApiKey && (proxy!.providers?.contains(p.id) ?? true)) {
+          final k = p as HasApiKey;
+          if (k.apiKey?.trim().isEmpty ?? true) k.apiKey = AiProxy.placeholderKey;
+        }
+      }
+    }
+    exa = ExaToolkit(apiKey: exaKey, httpClient: c);
+    e2b = E2BToolkit(apiKey: e2bKey, httpClient: c);
+    composio = ComposioToolkit(apiKey: composioKey, userId: composioUserId, httpClient: c);
+    cloudflare = CloudflareToolkit(token: cloudflareToken, httpClient: c);
+    jev = JevToolkit(apiKey: jevKey, httpClient: c);
+    vapi = VapiToolkit(apiKey: vapiKey, httpClient: c);
     skills = SkillRegistry(httpClient: httpClient);
     mcp = McpRegistry(httpClient: httpClient, store: this.keyStore);
     for (final t in [exa, e2b, composio, cloudflare, jev, vapi, memory, memoryFiles, deviceSandbox, browser]) {
@@ -120,9 +203,30 @@ class OmniAI extends ChangeNotifier {
       if (googleKey != null) 'google',
       if (openRouterKey != null) 'openrouter',
       if (openCodeKey != null) 'opencode',
+      if (xaiKey != null) 'xai',
+      if (deepSeekKey != null) 'deepseek',
+      if (mistralKey != null) 'mistral',
+      if (togetherKey != null) 'together',
+      if (fireworksKey != null) 'fireworks',
+      if (cerebrasKey != null) 'cerebras',
+      if (perplexityKey != null) 'perplexity',
+      if (cohereKey != null) 'cohere',
+      if (voyageKey != null) 'voyage',
+      if (azureKey != null) 'azure',
+      if (bedrockKey != null) 'bedrock',
+      if (vertexKey != null) 'vertex',
       if (elevenLabsKey != null) 'elevenlabs',
+      if (deepgramKey != null) 'deepgram',
+      if (assemblyAIKey != null) 'assemblyai',
+      if (cartesiaKey != null) 'cartesia',
+      if (falKey != null) 'fal',
+      if (replicateKey != null) 'replicate',
       if (addisKey != null) 'addis',
-      if (lmStudioUrl != null) 'lmstudio',
+      if (lmStudioUrl != null) 'url.lmstudio',
+      if (ollamaUrl != null) 'url.ollama',
+      if (azureEndpoint != null) 'url.azure',
+      if (bedrockRegion != null) 'url.bedrock',
+      if (vertexProject != null) 'url.vertex',
       if (exaKey != null) 'exa',
       if (e2bKey != null) 'e2b',
       if (composioKey != null) 'composio',
@@ -138,7 +242,7 @@ class OmniAI extends ChangeNotifier {
   /// A shared instance. Set it up once with [OmniAI.configure].
   static OmniAI get instance => _instance ??= OmniAI();
 
-  /// Creates the shared [instance].
+  /// Creates the shared [instance]. Takes the same settings as [OmniAI.new].
   static OmniAI configure({
     String? gatewayKey,
     String? openAIKey,
@@ -147,9 +251,30 @@ class OmniAI extends ChangeNotifier {
     String? googleKey,
     String? openRouterKey,
     String? openCodeKey,
+    String? xaiKey,
+    String? deepSeekKey,
+    String? mistralKey,
+    String? togetherKey,
+    String? fireworksKey,
+    String? cerebrasKey,
+    String? perplexityKey,
+    String? cohereKey,
+    String? voyageKey,
+    String? azureKey,
+    String? azureEndpoint,
+    String? bedrockKey,
+    String? bedrockRegion,
+    String? vertexKey,
+    String? vertexProject,
     String? elevenLabsKey,
+    String? deepgramKey,
+    String? assemblyAIKey,
+    String? cartesiaKey,
+    String? falKey,
+    String? replicateKey,
     String? addisKey,
     String? lmStudioUrl,
+    String? ollamaUrl,
     String? exaKey,
     String? e2bKey,
     String? composioKey,
@@ -162,6 +287,9 @@ class OmniAI extends ChangeNotifier {
     bool loadSavedKeys = true,
     String? appName,
     String? appUrl,
+    AiProxy? proxy,
+    RetryPolicy? retry,
+    List<LanguageModelMiddleware> middleware = const [],
   }) =>
       _instance = OmniAI(
         gatewayKey: gatewayKey,
@@ -171,9 +299,30 @@ class OmniAI extends ChangeNotifier {
         googleKey: googleKey,
         openRouterKey: openRouterKey,
         openCodeKey: openCodeKey,
+        xaiKey: xaiKey,
+        deepSeekKey: deepSeekKey,
+        mistralKey: mistralKey,
+        togetherKey: togetherKey,
+        fireworksKey: fireworksKey,
+        cerebrasKey: cerebrasKey,
+        perplexityKey: perplexityKey,
+        cohereKey: cohereKey,
+        voyageKey: voyageKey,
+        azureKey: azureKey,
+        azureEndpoint: azureEndpoint,
+        bedrockKey: bedrockKey,
+        bedrockRegion: bedrockRegion,
+        vertexKey: vertexKey,
+        vertexProject: vertexProject,
         elevenLabsKey: elevenLabsKey,
+        deepgramKey: deepgramKey,
+        assemblyAIKey: assemblyAIKey,
+        cartesiaKey: cartesiaKey,
+        falKey: falKey,
+        replicateKey: replicateKey,
         addisKey: addisKey,
         lmStudioUrl: lmStudioUrl,
+        ollamaUrl: ollamaUrl,
         exaKey: exaKey,
         e2bKey: e2bKey,
         composioKey: composioKey,
@@ -186,25 +335,102 @@ class OmniAI extends ChangeNotifier {
         loadSavedKeys: loadSavedKeys,
         appName: appName,
         appUrl: appUrl,
+        proxy: proxy,
+        retry: retry,
+        middleware: middleware,
       );
+
+  /// Your server, when keys stay off the device. See [AiProxy].
+  final AiProxy? proxy;
+
+  /// Runs around every language-model call, in order (the first is
+  /// outermost): logging, [usage] tracking, caching, default settings.
+  ///
+  /// ```dart
+  /// ai.middleware.addAll([ai.usage, LoggingMiddleware()]);
+  /// ```
+  final middleware = <LanguageModelMiddleware>[];
+
+  /// Tokens and spend across every call, once added to [middleware].
+  /// Calls whose provider reports no cost are priced from the catalog.
+  late final UsageTracker usage = UsageTracker(price: estimateCost);
 
   late final VercelGatewayProvider gateway;
 
   /// OpenAI with your own key: chat (Responses API), images, speech,
-  /// transcription, embeddings.
+  /// transcription, embeddings, realtime voice, files and batches.
   late final OpenAIProvider openAI;
 
-  /// Anthropic's Claude models with your own key.
+  /// Anthropic's Claude models with your own key; files and batches too.
   late final AnthropicProvider anthropic;
 
   /// Groq with your own key: fast open models, Whisper and Orpheus speech.
   late final GroqProvider groq;
+
+  /// Gemini, Imagen, Veo and Gemini Live (realtime voice).
   late final GoogleProvider google;
   late final OpenRouterProvider openRouter;
   late final OpenCodeProvider openCode;
+
+  /// xAI's Grok models.
+  late final XaiProvider xai;
+
+  /// DeepSeek chat and reasoner.
+  late final DeepSeekProvider deepSeek;
+
+  /// Mistral: chat, embeddings, OCR and Voxtral transcription.
+  late final MistralProvider mistral;
+
+  /// Together AI: open models, images, embeddings, reranking.
+  late final TogetherProvider together;
+  late final FireworksProvider fireworks;
+  late final CerebrasProvider cerebras;
+
+  /// Perplexity Sonar: answers with web search and citations.
+  late final PerplexityProvider perplexity;
+
+  /// Cohere: Command, Embed and Rerank.
+  late final CohereProvider cohere;
+
+  /// Voyage AI: embeddings and reranking.
+  late final VoyageProvider voyage;
+
+  /// Azure OpenAI deployments.
+  late final AzureOpenAIProvider azure;
+
+  /// Amazon Bedrock (Converse API).
+  late final BedrockProvider bedrock;
+
+  /// Gemini on Google Cloud Vertex AI.
+  late final VertexProvider vertex;
   late final LmStudioProvider lmStudio;
+
+  /// Ollama on this computer or your network.
+  late final OllamaProvider ollama;
   late final ElevenLabsProvider elevenLabs;
+
+  /// Deepgram: Nova transcription and Aura speech.
+  late final DeepgramProvider deepgram;
+
+  /// AssemblyAI transcription.
+  late final AssemblyAIProvider assemblyAI;
+
+  /// Cartesia: Sonic speech and Ink transcription.
+  late final CartesiaProvider cartesia;
+
+  /// fal: open image, video and speech models.
+  late final FalProvider fal;
+
+  /// Replicate: open image and video models.
+  late final ReplicateProvider replicate;
   late final AddisAiProvider addis;
+
+  /// The providers that come with the package, in settings order.
+  List<AiProvider> get builtInProviders => [
+        gateway, openAI, anthropic, google, groq, xai, deepSeek, mistral, openRouter, openCode, //
+        together, fireworks, cerebras, perplexity, cohere, voyage, azure, bedrock, vertex,
+        lmStudio, ollama, elevenLabs, deepgram, assemblyAI, cartesia, fal, replicate, addis,
+      ];
 
   /// Web search for agents.
   late final ExaToolkit exa;
@@ -377,14 +603,15 @@ class OmniAI extends ChangeNotifier {
 
   /// Reads saved keys into providers that weren't given one in code.
   Future<void> loadKeys() async {
-    for (final p in [gateway, openAI, anthropic, groq, google, openRouter, openCode, elevenLabs, addis]) {
-      if (_given.contains(p.id)) continue;
-      final k = await keyStore.read('key.${p.id}');
-      if (k != null && k.isNotEmpty) _setRaw(p.id, k);
-    }
-    if (!_given.contains('lmstudio')) {
-      final url = await keyStore.read('url.lmstudio');
-      if (url != null && url.isNotEmpty) lmStudio.serverUrl = url;
+    for (final p in providers) {
+      if (p is HasApiKey && !_given.contains(p.id)) {
+        final k = await keyStore.read('key.${p.id}');
+        if (k != null && k.isNotEmpty) (p as HasApiKey).apiKey = k;
+      }
+      if (p is HasEndpoint && !_given.contains('url.${p.id}')) {
+        final url = await keyStore.read('url.${p.id}');
+        if (url != null && url.isNotEmpty) (p as HasEndpoint).endpoint = url;
+      }
     }
     for (final t in toolkits) {
       if (_given.contains(t.id)) continue;
@@ -401,25 +628,29 @@ class OmniAI extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The key set for [providerId], or null.
-  String? apiKey(String providerId) => switch (_providers[providerId] ?? _toolkits[providerId]) {
-        final ExaToolkit t => t.apiKey,
-        final E2BToolkit t => t.apiKey,
-        final ComposioToolkit t => t.apiKey,
-        final CloudflareToolkit t => t.token,
-        final JevToolkit t => t.apiKey,
-        final VapiToolkit t => t.apiKey,
-        final GoogleProvider p => p.apiKey,
-        final ElevenLabsProvider p => p.apiKey,
-        final AddisAiProvider p => p.apiKey,
-        final AnthropicProvider p => p.apiKey,
-        final LmStudioProvider p => p.serverUrl,
-        final OpenAICompatibleProvider p => p.apiKey,
-        _ => null,
-      };
+  /// Whether [providerId]'s "key" is really an address: a local server
+  /// (`lmstudio`, `ollama`) that takes none.
+  bool _keyIsEndpoint(Object? p) => p is AiProvider && !p.needsApiKey && p is HasEndpoint;
+
+  /// The key set for [providerId], or null. For `lmstudio` and `ollama`,
+  /// the server address.
+  String? apiKey(String providerId) {
+    final p = _providers[providerId] ?? _toolkits[providerId];
+    if (_keyIsEndpoint(p)) return (p as HasEndpoint).endpoint;
+    return switch (p) {
+      final ExaToolkit t => t.apiKey,
+      final E2BToolkit t => t.apiKey,
+      final ComposioToolkit t => t.apiKey,
+      final CloudflareToolkit t => t.token,
+      final JevToolkit t => t.apiKey,
+      final VapiToolkit t => t.apiKey,
+      final HasApiKey p => p.apiKey == AiProxy.placeholderKey ? null : p.apiKey,
+      _ => null,
+    };
+  }
 
   /// Sets (and saves, unless [persist] is false) a provider's API key.
-  /// For `lmstudio` pass the server address.
+  /// For `lmstudio` and `ollama` pass the server address.
   ///
   /// Setting the key a provider already has does nothing, so it is cheap to
   /// call whenever your own settings change.
@@ -427,7 +658,32 @@ class OmniAI extends ChangeNotifier {
     final k = key?.trim();
     if ((apiKey(providerId) ?? '') == (k ?? '')) return;
     _setRaw(providerId, k);
-    if (persist) await keyStore.write(providerId == 'lmstudio' ? 'url.lmstudio' : 'key.$providerId', k);
+    final asUrl = _keyIsEndpoint(_providers[providerId]);
+    if (persist) await keyStore.write(asUrl ? 'url.$providerId' : 'key.$providerId', k);
+    _changed();
+  }
+
+  /// The address, region or project of a provider that has one
+  /// ([HasEndpoint]: `azure`, `bedrock`, `vertex`, `ollama`, `lmstudio`), or
+  /// null.
+  String? endpoint(String providerId) => switch (_providers[providerId]) {
+        final HasEndpoint p => p.endpoint,
+        _ => null,
+      };
+
+  /// Sets (and saves) a provider's address, region or project: the Azure
+  /// resource endpoint, the Bedrock region, the Vertex project.
+  Future<void> setEndpoint(String providerId, String? value, {bool persist = true}) async {
+    final p = provider(providerId);
+    if (p is! HasEndpoint) throw UnsupportedFeatureException('${p.name} has no endpoint to set.', provider: p.id);
+    final v = value?.trim() ?? '';
+    if ((p as HasEndpoint).endpoint == v) return;
+    (p as HasEndpoint).endpoint = v;
+    if (persist) await keyStore.write('url.$providerId', v);
+    _changed();
+  }
+
+  void _changed() {
     // Refresh the catalog only if someone has loaded it, or is loading it
     // (a load that began before this key would otherwise miss its models).
     if (catalog.fetchedAt != null || catalog.isLoading) unawaited(catalog.refresh());
@@ -436,6 +692,10 @@ class OmniAI extends ChangeNotifier {
 
   void _setRaw(String providerId, String? key) {
     final p = _providers[providerId] ?? _toolkits[providerId];
+    if (_keyIsEndpoint(p)) {
+      (p as HasEndpoint).endpoint = key ?? '';
+      return;
+    }
     switch (p) {
       case ExaToolkit():
         p.apiKey = key;
@@ -449,18 +709,10 @@ class OmniAI extends ChangeNotifier {
         p.apiKey = key;
       case VapiToolkit():
         p.apiKey = key;
-      case GoogleProvider():
-        p.apiKey = key;
-      case ElevenLabsProvider():
-        p.apiKey = key;
-      case AddisAiProvider():
-        p.apiKey = key;
-      case AnthropicProvider():
-        p.apiKey = key;
-      case LmStudioProvider():
-        p.serverUrl = key ?? '';
-      case OpenAICompatibleProvider():
-        p.apiKey = key;
+      case final HasApiKey h:
+        h.apiKey = (key == null || key.isEmpty) && proxy != null && (proxy!.providers?.contains(providerId) ?? true)
+            ? AiProxy.placeholderKey
+            : key;
       case null:
         throw UnknownModelException('No provider "$providerId".');
       case AiProvider():
@@ -476,8 +728,10 @@ class OmniAI extends ChangeNotifier {
   /// it: for a settings field, before saving what was typed.
   Future<String?> verifyKey(String providerId, {String? key}) async {
     if (key != null) {
-      final probe = OmniAI(keyStore: MemoryKeyStore(), loadSavedKeys: false);
+      final probe = OmniAI(keyStore: MemoryKeyStore(), loadSavedKeys: false, proxy: proxy);
       try {
+        final ep = endpoint(providerId);
+        if (ep != null && !_keyIsEndpoint(_providers[providerId])) await probe.setEndpoint(providerId, ep, persist: false);
         await probe.setApiKey(providerId, key, persist: false);
         return await probe.verifyKey(providerId);
       } finally {
@@ -501,8 +755,8 @@ class OmniAI extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Money left on a provider account: `gateway` (Vercel AI Gateway) or
-  /// `openrouter` (account credits, or the key's own limit when the key
+  /// Money left on a provider account: `gateway` (Vercel AI Gateway),
+  /// `deepseek`, or `openrouter` (account credits, or the key's own limit when the key
   /// may not read them; see [ProviderCredits.source]).
   ///
   /// ```dart
@@ -514,6 +768,7 @@ class OmniAI extends ChangeNotifier {
     return switch (provider(providerId)) {
       final VercelGatewayProvider p => ProviderCredits.fromJson(p.id, {...await p.credits(), 'source': 'account'}),
       final OpenRouterProvider p => ProviderCredits.fromJson(p.id, await p.credits()),
+      final DeepSeekProvider p => ProviderCredits.fromJson(p.id, await p.balance()),
       final p => throw UnsupportedFeatureException('${p.name} has no credits endpoint.', provider: p.id),
     };
   }
@@ -540,7 +795,7 @@ class OmniAI extends ChangeNotifier {
   /// A typed model from an id, for the top-level functions.
   LanguageModel languageModel([String? id]) {
     final r = _resolve(id, ModelType.text);
-    return r.provider.languageModel(r.modelId);
+    return wrapLanguageModel(r.provider.languageModel(r.modelId), List.of(middleware));
   }
 
   ImageModel imageModel([String? id]) {
@@ -568,6 +823,48 @@ class OmniAI extends ChangeNotifier {
     return r.provider.embeddingModel(r.modelId);
   }
 
+  /// A rerank model: `cohere:rerank-v3.5`, `voyage:rerank-2.5`,
+  /// `together:Salesforce/Llama-Rank-V1`. With no id, the first set-up
+  /// provider of Cohere and Voyage.
+  RerankModel rerankModel([String? id]) {
+    if (id == null) {
+      if (cohere.isConfigured) return cohere.rerankModel(CohereProvider.defaultRerankModel);
+      if (voyage.isConfigured) return voyage.rerankModel(VoyageProvider.defaultRerankModel);
+      throw UnknownModelException('No rerank model given and neither Cohere nor Voyage is set up.');
+    }
+    final r = parseModelRef(id, providers: _providers.keys.toSet(), defaultProvider: defaultProvider);
+    return provider(r.provider).rerankModel(r.modelId);
+  }
+
+  /// A speech-to-speech model: `openai:gpt-realtime`,
+  /// `google:gemini-live-2.5-flash-preview`.
+  RealtimeModel realtimeModel(String id) {
+    final r = parseModelRef(id, providers: _providers.keys.toSet(), defaultProvider: defaultProvider);
+    return provider(r.provider).realtimeModel(r.modelId);
+  }
+
+  /// A live voice conversation: the microphone streams to [model] and its
+  /// spoken answers play as they arrive. Tools in [config] run on their own.
+  ///
+  /// ```dart
+  /// final voice = ai.realtimeVoice('openai:gpt-realtime',
+  ///     config: const RealtimeConfig(instructions: 'You are a friendly barista.'));
+  /// await voice.start();
+  /// ```
+  ///
+  /// Realtime sessions open a WebSocket straight to the provider, so they
+  /// need a real key; they don't go through [proxy].
+  RealtimeVoice realtimeVoice(String model, {RealtimeConfig config = const RealtimeConfig()}) =>
+      RealtimeVoice(() => realtime(model: model, config: config));
+
+  /// A connected realtime session, for your own audio handling: send
+  /// microphone PCM with `sendAudio`, read `events`. [realtimeVoice] does
+  /// the microphone and playback for you.
+  Future<RealtimeSession> realtime({required String model, RealtimeConfig config = const RealtimeConfig()}) async {
+    await ready;
+    return realtimeModel(model).connect(config);
+  }
+
   /// Models from one provider, or every configured provider. Use
   /// [catalog] instead for cached, models.dev-enriched lists.
   Future<List<ModelInfo>> listModels({String? provider, ModelType? type, CancelToken? cancelToken}) async {
@@ -577,6 +874,18 @@ class OmniAI extends ChangeNotifier {
     ]);
     final all = [for (final l in lists) ...l];
     return type == null ? all : all.where((m) => m.supports(type)).toList();
+  }
+
+  /// [documents] ordered by how well they answer [query], best first;
+  /// [topN] keeps only the best few. See [rerankModel] for model ids.
+  ///
+  /// ```dart
+  /// final r = await ai.rerank('How do I reset my password?', faqs, topN: 3);
+  /// print(r.documents.first);
+  /// ```
+  Future<RerankResult> rerank(String query, List<String> documents, {String? model, int? topN, CancelToken? cancelToken}) async {
+    await ready;
+    return rerankModel(model).rerank(query, documents, topN: topN, cancelToken: cancelToken);
   }
 
   /// Voices for a speech model id (`elevenlabs:eleven_v3`), a provider id
@@ -736,6 +1045,7 @@ class OmniAI extends ChangeNotifier {
     String? aspectRatio,
     int? seed,
     List<Uint8List> referenceImages = const [],
+    Uint8List? mask,
     Map<String, dynamic> providerOptions = const {},
     CancelToken? cancelToken,
   }) =>
@@ -747,6 +1057,37 @@ class OmniAI extends ChangeNotifier {
         aspectRatio: aspectRatio,
         seed: seed,
         referenceImages: referenceImages,
+        mask: mask,
+        providerOptions: providerOptions,
+        cancelToken: cancelToken,
+      );
+
+  /// Edits [image] as [prompt] says. With [mask] (a PNG the size of
+  /// [image]), only its transparent pixels are repainted (inpainting).
+  /// OpenAI's `gpt-image-*` and `dall-e-2`, fal and Replicate models take a
+  /// mask.
+  ///
+  /// ```dart
+  /// final out = await ai.editImage(image: photo, mask: sky, prompt: 'A sunset sky', model: 'openai:gpt-image-1');
+  /// ```
+  Future<ImageResult> editImage({
+    required Uint8List image,
+    required String prompt,
+    Uint8List? mask,
+    List<Uint8List> moreImages = const [],
+    String? model,
+    int n = 1,
+    String? size,
+    Map<String, dynamic> providerOptions = const {},
+    CancelToken? cancelToken,
+  }) =>
+      generateImage(
+        prompt: prompt,
+        model: model,
+        n: n,
+        size: size,
+        referenceImages: [image, ...moreImages],
+        mask: mask,
         providerOptions: providerOptions,
         cancelToken: cancelToken,
       );

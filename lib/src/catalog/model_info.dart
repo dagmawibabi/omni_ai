@@ -7,7 +7,10 @@ enum ModelType {
   video('Video'),
   embedding('Embedding'),
   music('Music'),
-  soundEffect('Sound effects');
+  soundEffect('Sound effects'),
+
+  /// Live speech-to-speech: `OmniAI.realtimeVoice`.
+  realtime('Live voice');
 
   const ModelType(this.label);
   final String label;

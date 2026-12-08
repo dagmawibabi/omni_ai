@@ -99,7 +99,7 @@ void main() {
       expect(OpenAIProvider.modelType('gpt-image-2.6-flare'), ModelType.image);
       expect(OpenAIProvider.modelType('gpt-transcribe'), ModelType.transcription);
       expect(OpenAIProvider.modelType('gpt-4o-mini-tts'), ModelType.speech);
-      expect(OpenAIProvider.modelType('gpt-realtime-2'), isNull);
+      expect(OpenAIProvider.modelType('gpt-realtime-2'), ModelType.realtime);
       expect(OpenAIProvider.modelType('omni-moderation-latest'), isNull);
       expect(OpenAIProvider.modelType('gpt-6.2-astra'), ModelType.text);
     });
@@ -395,7 +395,9 @@ void main() {
             200)),
       );
       final models = await p.listModels();
-      expect(models.map((m) => m.id), ['openai:gpt-6-luna', 'openai:gpt-image-2.6-flare', 'openai:text-embedding-3-small']);
+      expect(models.map((m) => m.id),
+          ['openai:gpt-6-luna', 'openai:gpt-image-2.6-flare', 'openai:gpt-realtime-2', 'openai:text-embedding-3-small']);
+      expect(models[2].types, {ModelType.realtime});
       expect(models.first.reasoning, isTrue);
       expect(models.first.types, {ModelType.text});
       expect(models[1].types, {ModelType.image});

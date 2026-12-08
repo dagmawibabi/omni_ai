@@ -1,5 +1,7 @@
-/// One easy API for every AI provider: OpenAI, Anthropic, Groq, Vercel AI Gateway, Google Gemini,
-/// OpenRouter, LM Studio, ElevenLabs, Addis AI and on-device speech.
+/// One easy API for every AI provider: OpenAI, Anthropic, Google Gemini, Groq, xAI, DeepSeek,
+/// Mistral, Vercel AI Gateway, OpenRouter, Together, Fireworks, Cerebras, Perplexity, Cohere,
+/// Voyage, Azure OpenAI, Amazon Bedrock, Vertex AI, LM Studio, Ollama, ElevenLabs, Deepgram,
+/// AssemblyAI, Cartesia, fal, Replicate, Addis AI and on-device speech.
 ///
 /// ```dart
 /// import 'package:omni_ai/omni_ai.dart';
@@ -12,10 +14,15 @@ library;
 // Core types.
 export 'src/core/cancel.dart';
 export 'src/core/errors.dart';
+export 'src/core/http.dart' show RetryPolicy, AiHttp, AiHttpEvent;
+export 'src/core/jobs.dart';
 export 'src/core/json_utils.dart' show extractJson, parsePartialJson;
 export 'src/core/media.dart';
 export 'src/core/messages.dart';
+export 'src/core/middleware.dart';
 export 'src/core/models.dart';
+export 'src/core/proxy.dart';
+export 'src/core/realtime.dart';
 export 'src/core/stream_parts.dart';
 export 'src/core/tools.dart';
 export 'src/core/usage.dart';
@@ -29,15 +36,35 @@ export 'src/generate/generate_text.dart';
 export 'src/providers/addis_ai.dart';
 export 'src/providers/addis_batches.dart';
 export 'src/providers/anthropic.dart';
+export 'src/providers/assemblyai.dart';
+export 'src/providers/azure.dart';
+export 'src/providers/bedrock.dart';
+export 'src/providers/cartesia.dart';
+export 'src/providers/cerebras.dart';
+export 'src/providers/cohere.dart';
+export 'src/providers/deepgram.dart';
+export 'src/providers/deepseek.dart';
 export 'src/providers/elevenlabs.dart';
+export 'src/providers/fal.dart';
+export 'src/providers/fireworks.dart';
 export 'src/providers/google.dart';
 export 'src/providers/groq.dart';
 export 'src/providers/lm_studio.dart';
+export 'src/providers/mistral.dart';
+export 'src/providers/ollama.dart';
 export 'src/providers/openai.dart';
 export 'src/providers/openai_compatible.dart';
 export 'src/providers/opencode.dart';
 export 'src/providers/openrouter.dart';
-export 'src/providers/provider.dart' show AiProvider, parseModelRef;
+export 'src/providers/perplexity.dart';
+export 'src/providers/realtime_models.dart';
+export 'src/providers/replicate.dart';
+export 'src/providers/rerank.dart';
+export 'src/providers/together.dart';
+export 'src/providers/vertex.dart';
+export 'src/providers/voyage.dart';
+export 'src/providers/xai.dart';
+export 'src/providers/provider.dart' show AiProvider, HasApiKey, HasEndpoint, parseModelRef;
 export 'src/providers/vercel_gateway.dart' show VercelGatewayProvider;
 
 // Agents and their toolkits.
@@ -76,6 +103,7 @@ export 'src/flutter/dictation_button.dart';
 export 'src/flutter/extensions_view.dart';
 export 'src/flutter/model_picker.dart';
 export 'src/flutter/phone_call_view.dart';
+export 'src/flutter/realtime_voice.dart';
 export 'src/flutter/voice_picker.dart';
 
 // Vercel AI SDK backends (useChat for Flutter).

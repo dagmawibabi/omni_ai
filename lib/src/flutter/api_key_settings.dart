@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../omni_ai.dart';
 import '../agents/toolkit.dart';
+import '../providers/provider.dart';
 
 /// A ready-made settings section: one field per provider to paste a key,
 /// with a link to get one and a check that it works. Keys are saved in
@@ -50,16 +51,23 @@ class ApiKeyField extends StatefulWidget {
 
 class _ApiKeyFieldState extends State<ApiKeyField> {
   late final _c = TextEditingController(text: widget.ai.apiKey(widget.provider.id) ?? '');
+
+  /// The endpoint, region or project of a provider that needs one besides
+  /// a key (Azure, Bedrock, Vertex).
+  late final _e = _hasEndpointField ? TextEditingController(text: widget.ai.endpoint(widget.provider.id) ?? '') : null;
   bool _hidden = true;
   bool _checking = false;
   String? _status;
   bool? _ok;
 
   bool get _isUrl => !widget.provider.needsApiKey;
+  bool get _hasEndpointField => widget.provider is HasEndpoint && widget.provider.needsApiKey;
+  HasEndpoint? get _ep => widget.provider is HasEndpoint ? widget.provider as HasEndpoint : null;
 
   @override
   void dispose() {
     _c.dispose();
+    _e?.dispose();
     super.dispose();
   }
 
@@ -69,6 +77,7 @@ class _ApiKeyFieldState extends State<ApiKeyField> {
       _status = null;
       _ok = null;
     });
+    if (_e != null) await widget.ai.setEndpoint(widget.provider.id, _e.text);
     await widget.ai.setApiKey(widget.provider.id, _c.text);
     if (_c.text.trim().isEmpty) {
       setState(() => _checking = false);
@@ -99,6 +108,23 @@ class _ApiKeyFieldState extends State<ApiKeyField> {
                 TextButton(onPressed: () => widget.onOpenUrl!(p.apiKeyUrl!), child: Text(_isUrl ? 'Docs' : 'Get a key')),
             ],
           ),
+          if (_e != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: TextField(
+                controller: _e,
+                autocorrect: false,
+                enableSuggestions: false,
+                keyboardType: TextInputType.url,
+                onSubmitted: (_) => _save(),
+                decoration: InputDecoration(
+                  labelText: _ep!.endpointLabel,
+                  hintText: _ep!.endpointHint,
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
           TextField(
             controller: _c,
             obscureText: _hidden && !_isUrl,
@@ -107,7 +133,7 @@ class _ApiKeyFieldState extends State<ApiKeyField> {
             keyboardType: _isUrl ? TextInputType.url : TextInputType.visiblePassword,
             onSubmitted: (_) => _save(),
             decoration: InputDecoration(
-              hintText: _isUrl ? 'http://192.168.1.20:1234' : 'Paste your ${p.name} API key',
+              hintText: _isUrl ? (_ep?.endpointHint ?? 'http://192.168.1.20:1234') : 'Paste your ${p.name} API key',
               border: const OutlineInputBorder(),
               isDense: true,
               suffixIcon: Row(

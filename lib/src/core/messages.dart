@@ -41,7 +41,12 @@ class TextPart extends Part {
 
 /// An image, PDF, audio clip or other file, as bytes or a URL.
 class FilePart extends Part {
-  const FilePart({this.bytes, this.url, required this.mediaType, this.filename});
+  const FilePart({this.bytes, this.url, required this.mediaType, this.filename, this.fileId});
+
+  /// A file already uploaded to the provider (`anthropic.files.upload`,
+  /// `openAI.files.upload`), sent by id instead of by bytes.
+  factory FilePart.uploaded(ProviderFile file) =>
+      FilePart(fileId: file.id, mediaType: file.mediaType, filename: file.filename);
 
   /// An image from bytes; the type is read from the bytes when not given.
   factory FilePart.image(Uint8List bytes, {String? mediaType}) =>
@@ -61,9 +66,13 @@ class FilePart extends Part {
         url: j['url'] is String ? Uri.parse(j['url'] as String) : null,
         mediaType: j['mediaType'] as String? ?? 'application/octet-stream',
         filename: j['filename'] as String?,
+        fileId: j['fileId'] as String?,
       );
 
   final Uint8List? bytes;
+
+  /// The provider's id for an uploaded file; see [FilePart.uploaded].
+  final String? fileId;
   final Uri? url;
   final String mediaType;
   final String? filename;
@@ -85,6 +94,7 @@ class FilePart extends Part {
         if (url != null) 'url': url.toString(),
         'mediaType': mediaType,
         if (filename != null) 'filename': filename,
+        if (fileId != null) 'fileId': fileId,
       };
 }
 
@@ -214,3 +224,32 @@ class Message {
 }
 
 Map<String, dynamic>? _map(Object? v) => v is Map ? Map<String, dynamic>.from(v) : null;
+
+/// A file stored at a provider, to send by id in many requests without
+/// uploading it again.
+class ProviderFile {
+  const ProviderFile({required this.id, required this.provider, required this.filename, required this.mediaType, this.size, this.createdAt});
+
+  factory ProviderFile.fromJson(String provider, Map j) => ProviderFile(
+        id: '${j['id']}',
+        provider: provider,
+        filename: '${j['filename'] ?? j['name'] ?? ''}',
+        mediaType: '${j['mime_type'] ?? j['mediaType'] ?? 'application/octet-stream'}',
+        size: ((j['size_bytes'] ?? j['bytes']) as num?)?.toInt(),
+        createdAt: j['created_at'] is String
+            ? DateTime.tryParse(j['created_at'] as String)
+            : j['created_at'] is num
+                ? DateTime.fromMillisecondsSinceEpoch(((j['created_at'] as num) * 1000).toInt(), isUtc: true)
+                : null,
+      );
+
+  final String id;
+  final String provider;
+  final String filename;
+  final String mediaType;
+  final int? size;
+  final DateTime? createdAt;
+
+  @override
+  String toString() => 'ProviderFile($id, $filename)';
+}

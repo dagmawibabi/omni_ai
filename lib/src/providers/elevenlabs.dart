@@ -16,7 +16,7 @@ import 'provider.dart';
 ///
 /// Speech model ids: `eleven_flash_v2_5` (fast, cheap), `eleven_multilingual_v2`,
 /// `eleven_v3` (most expressive). Pass a voice id from [listVoices].
-class ElevenLabsProvider extends AiProvider {
+class ElevenLabsProvider extends AiProvider implements HasApiKey {
   ElevenLabsProvider({this.apiKey, http.Client? httpClient}) : net = AiHttp(provider: 'ElevenLabs', client: httpClient);
 
   static const baseUrl = 'https://api.elevenlabs.io/v1';
@@ -24,6 +24,7 @@ class ElevenLabsProvider extends AiProvider {
   /// "Rachel", a default voice every account has.
   static const defaultVoice = '21m00Tcm4TlvDq8ikWAM';
 
+  @override
   String? apiKey;
   final AiHttp net;
 
